@@ -21,6 +21,8 @@ export function ScheduleDatePicker() {
   const [date, setDate] = useState<Date>(today)
   const [time, setTime] = useState<string | null>(null)
 
+  // TODO: fetch current reservations based on `date` and set timeslot to available slots. Use callback and effect depending on `date` state
+
   // Mock time slots data
   const timeSlots = [
     { available: false, time: "09:00" },

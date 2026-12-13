@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect, useMemo } from 'react'
+import { useState, useRef, RefObject, useEffect, useMemo, useCallback, useId } from 'react'
 import { 
     Gift, 
     Shield, 
@@ -49,6 +49,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  ColorPicker,
+  ColorPickerContent,
+  ColorPickerInput,
+} from "@/components/reui/color-picker"
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Button } from '@/components/ui/button'
@@ -58,7 +63,9 @@ import {
     FieldGroup, 
     FieldLabel, 
     FieldLegend, 
-    FieldSet 
+    FieldSet,
+    FieldDescription,
+    FieldError
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { CheckboxCheck } from '@/components/motion/checkbox-check'
@@ -76,6 +83,8 @@ import { cn } from '@/lib/utils'
 import { ParkingLayout } from "@/components/parking-layout";
 import type { ParkingLevel, ParkingSpot, SpotKind, SpotStatus } from "@/components/parking-layout";
 import { ScheduleDatePicker } from '@/components/schedule-calendar'
+import { useRouter, useSearchParams } from 'next/navigation'
+import request from "@/lib/requests"
 
 export interface CheckoutFormData {
   email: string
@@ -95,15 +104,16 @@ export interface CheckoutFormData {
   sameAsBilling: boolean
   newsletter: boolean
   promoCode: string
+  quantity: 1
 }
 
 const STEPS = [
   { title: 'Schedule Details', description: "We'll use this to send you order updates" },
-  { title: 'Parking Slot', description: 'Where do you prefer to park?' },
+  // { title: 'Parking Slot', description: 'Where do you prefer to park?' },
   { title: 'Payment Details', description: 'Your payment information is secure and encrypted' },
 ]
 
-const STEP_COUNT = 3
+const STEP_COUNT = 2
 
 const initialCheckoutForm1Data: CheckoutFormData = {
   email: '',
@@ -123,12 +133,96 @@ const initialCheckoutForm1Data: CheckoutFormData = {
   sameAsBilling: true,
   newsletter: false,
   promoCode: '',
+  quantity: 1
+}
+
+type Review = {
+  id: string
+  rating: number
+  comment: string
+  created_at: string
+  created_by: {
+    full_name: string
+    image: string
+  }
+}
+
+export interface Park {
+  id: string
+  park_name: string
+  description: string
+  address: string
+  city: string
+  state: string
+  country: string
+  opening_time: string
+  closing_time: string
+  penalty_fee_limit: number
+  latitude: number
+  longitude: number
+  status: string
+  email: string
+  phone: string
+  minimum_reservation_period: number
+  maximum_reservation_period: number
+  is_active: boolean
+  rating: number
+  grace_period: number
+  total_capacity: number
+  available_slots: number
+  grace_period_unit_type: string
+  supported_vehicle_types: string
+  rate: number
+  unit_type: string
+  currency: string
+  overstay_penalty_rate: number
+  overstay_penalty_unit_type: string
+  amenities: string
+  brand_icon: string
+  images: {
+    id: string
+    file_url: string
+    file_type: string
+    file_name: string
+  }[]
+  reviews: Review[]
 }
 
 export default function CheckoutForm() {
+  const [isLoading, setIsLoading] = useState(false)
+  const [parkData, setParkData] = useState<Park>()
   const [step, setStep] = useState(1)
   const [formData, setFormData] = useState<CheckoutFormData>(initialCheckoutForm1Data)
   const [totalQuantity, setTotalQuantity] = useState(1)
+
+  const router = useRouter()
+  const searchParams = useSearchParams();
+
+  const parkId = searchParams.get("park-id")
+
+  if(!parkId){
+    router.push('/parks')
+  }
+
+  const loadData = useCallback(() => {
+    setIsLoading(true)
+    request.get(`/v1/parks/${parkId}`).then((resp)=>{
+      setIsLoading(false)
+      if(!resp){
+        router.push('/parks')
+      }
+      if(resp.minimum_reservation_period){
+        setTotalQuantity(resp.minimum_reservation_period)
+      }
+      setParkData(resp)
+    }).catch((err)=>{
+      router.push('/parks')
+    })
+  }, []);
+
+  useEffect(()=>{
+    loadData()
+  }, [])
 
   const handleInputChange = (field: keyof CheckoutFormData, value: string | boolean) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -171,6 +265,7 @@ export default function CheckoutForm() {
               <CardContent className='flex flex-col gap-6'>
                 {step === 1 ? <CheckoutFormScheduleStep 
                   formData={formData} 
+                  parkData={parkData}
                   onChange={handleInputChange} 
                   quantity={totalQuantity}
                   setQuantity={setTotalQuantity}
@@ -178,9 +273,9 @@ export default function CheckoutForm() {
 
                 {/* {step === 2 ? <CheckoutFormShippingStep formData={formData} onChange={handleInputChange} /> : null} */}
 
-                {step === 2 ? <CheckoutFormParkingSlotStep/>: null}
+                {/* {step === 2 ? <CheckoutFormParkingSlotStep/>: null} */}
 
-                {step === 3 ? (
+                {step === 2 ? (
                   <CheckoutFormPaymentStep
                     formData={formData}
                     onChange={handleInputChange}
@@ -217,10 +312,14 @@ export default function CheckoutForm() {
           </div>
 
           <div className='lg:col-span-1'>
-            <CheckoutFormOrderSummary
-              promoCode={formData.promoCode}
-              onPromoCodeChange={value => handleInputChange('promoCode', value)}
-            />
+            {parkData && (
+              <CheckoutFormOrderSummary
+                formData={formData}
+                totalQuantity={totalQuantity}
+                parkData={parkData}
+                onPromoCodeChange={value => handleInputChange('promoCode', value)}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -232,6 +331,7 @@ export default function CheckoutForm() {
 
 type CheckoutFormScheduleStepProps = {
   formData: CheckoutFormData
+  parkData?: Park
   onChange: (field: keyof CheckoutFormData, value: string) => void
   quantity: number
   setQuantity: (units: number) => void
@@ -240,18 +340,24 @@ type CheckoutFormScheduleStepProps = {
 type VehicleSelectionValue =
   | {
       type: "preset"
-      id: string
+      id?: string
       label: string
-      licence: string
-    }
-  | {
-      type: "custom"
-      label: string
-      licence: string
+      vehicle_model: string,
+      license_number: string,
+      vehicle_color: string,
+      vehicle_type: string
     }
   | null
 
-export function CheckoutFormScheduleStep({ formData, onChange, quantity, setQuantity }: CheckoutFormScheduleStepProps) {
+export function CheckoutFormScheduleStep({ 
+  formData,
+  parkData,
+  onChange,
+  quantity, 
+  setQuantity 
+}: CheckoutFormScheduleStepProps) {
+  const [disableSubtract, setDisableSubtract] = useState(quantity <= (parkData?.minimum_reservation_period || 1))
+  const [disableAdd, setDisableAdd] = useState(Boolean(parkData?.maximum_reservation_period && quantity >= parkData?.maximum_reservation_period))
   const [vehicle, setVehicle] = useState<VehicleSelectionValue>(null)
 
   const updateQuantity = (increment: boolean) => {
@@ -260,8 +366,19 @@ export function CheckoutFormScheduleStep({ formData, onChange, quantity, setQuan
     //     item.id === id ? { ...item, quantity: Math.max(1, item.quantity + (increment ? 1 : -1)) } : item,
     //   ),
     // )
+    const newQuantity = quantity+(increment ? 1 : -1)
     if(quantity){
-      setQuantity(quantity+(increment ? 1 : -1))
+      setQuantity(newQuantity)
+    }
+    if(newQuantity <= (parkData?.minimum_reservation_period || 1)){
+      setDisableSubtract(true)
+    } else {
+      setDisableSubtract(false)
+    }
+    if(parkData?.maximum_reservation_period && newQuantity >= parkData?.maximum_reservation_period){
+      setDisableAdd(true)
+    } else {
+      setDisableAdd(false)
     }
   }
 
@@ -292,7 +409,7 @@ export function CheckoutFormScheduleStep({ formData, onChange, quantity, setQuan
           <ScheduleDatePicker/>
         </Field>
         <Field>
-          <FieldLabel htmlFor='lastName-pL8w45T'>Duration (Hours)</FieldLabel>
+          <FieldLabel htmlFor='lastName-pL8w45T'>Duration ({parkData?.unit_type || "Hour"}s)</FieldLabel>
           {/* <Input
             id='lastName-pL8w45T'
             placeholder='Doe'
@@ -307,7 +424,7 @@ export function CheckoutFormScheduleStep({ formData, onChange, quantity, setQuan
                 size='icon'
                 className="size-8 cursor-pointer"
                 onClick={() => updateQuantity(false)}
-                disabled={quantity <= 1}
+                disabled={disableSubtract}
                 aria-label={`Decrease booking time`}
             >
                 <Minus />
@@ -318,6 +435,7 @@ export function CheckoutFormScheduleStep({ formData, onChange, quantity, setQuan
                 size='icon'
                 className="size-8 cursor-pointer"
                 onClick={() => updateQuantity(true)}
+                disabled={disableAdd}
                 aria-label={`Increase booking time`}
             >
                 <Plus />
@@ -356,7 +474,10 @@ type PresetVehicleOption = {
   type: "preset"
   id: string
   label: string
-  licence: string
+  vehicle_model: string
+  license_number: string
+  vehicle_color: string
+  vehicle_type: string
   searchText: string
 }
 
@@ -406,8 +527,7 @@ function VehicleTriggerLabel({
     )
   }
 
-  const displayLabel =
-    value.type === "custom" ? value.licence : value.label
+  const displayLabel = value.label
 
   return (
     <span className="flex min-w-0 items-center gap-2">
@@ -440,7 +560,7 @@ function VehicleOptionRow({ option }: { option: VehicleOption }) {
       </span>
       <span className="text-muted-foreground shrink-0 text-[13px] tabular-nums">
         {/* {format(option.date, "dd/MM/yyyy")} */}
-        {option.licence}
+        {option.license_number}
       </span>
     </span>
   )
@@ -463,52 +583,71 @@ function VehicleSelectionCombobox({
   value: VehicleSelectionValue
   onValueChange: (value: VehicleSelectionValue) => void
 }) {
+  const colorId = useId()
+  const [invalidColor, setInvalidColor] = useState(false)
+  const [disableSubmit, setDisableSubmit] = useState(true)
   const today = useMemo(() => startOfDay(new Date()), [])
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [draftVehicle, setDraftVehicle] = useState<string | undefined>(
-    value?.licence
-  )
+  // const [draftVehicle, setDraftVehicle] = useState<string | undefined>(
+  //   value?.license_number
+  // )
+  const vehicleModelRef: RefObject<HTMLInputElement | null>  = useRef(null)
+  const licenseNumberRef: RefObject<HTMLInputElement | null>  = useRef(null)
+  const vehicleColorRef: RefObject<HTMLInputElement | null>  = useRef(null)
+  const vehicleTypeRef: RefObject<HTMLInputElement | null>  = useRef(null)
 
-  const presetOptions = useMemo<PresetVehicleOption[]>(
-    () => [
-      {
-        type: "preset",
-        id: "tomorrow",
-        label: "Honda Accord",
-        licence: "ABCD123",
-        searchText: "Tomorrow next day due date",
-      },
-      {
-        type: "preset",
-        id: "end-of-week",
-        label: "Hyundai Accent",
-        licence: "ABCD123",
-        searchText: "End of week Sunday week close target",
-      },
-      {
-        type: "preset",
-        id: "in-one-week",
-        label: "Toyota Corolla",
-        licence: "ABCD123",
-        searchText: "In one week next week seven days target",
-      },
-      {
-        type: "preset",
-        id: "end-of-month",
-        label: "Toyota Camry",
-        licence: "ABCD123",
-        searchText: "End of month month close month end target",
-      },
-      {
-        type: "preset",
-        id: "in-one-month",
-        label: "Lexus 350",
-        licence: "ABCD123",
-        searchText: "In one month next month thirty days target",
-      },
-    ],
-    [today]
-  )
+  const presetOptions: PresetVehicleOption[] = [
+    {
+      type: "preset",
+      id: "tomorrow",
+      label: "Honda Accord",
+      vehicle_model: "Honda Accord",
+      license_number: "ABCD123",
+      searchText: "Tomorrow next day due date",
+      vehicle_type: "Car",
+      vehicle_color: "Blue"
+    },
+    {
+      type: "preset",
+      id: "end-of-week",
+      label: "Hyundai Accent",
+      vehicle_model: "Hyundai Accent",
+      license_number: "ABCD123",
+      searchText: "End of week Sunday week close target",
+      vehicle_type: "Car",
+      vehicle_color: "Blue"
+    },
+    {
+      type: "preset",
+      id: "in-one-week",
+      label: "Toyota Corolla",
+      vehicle_model: "Toyota Corolla",
+      license_number: "ABCD123",
+      searchText: "In one week next week seven days target",
+      vehicle_type: "Car",
+      vehicle_color: "Blue"
+    },
+    {
+      type: "preset",
+      id: "end-of-month",
+      label: "Toyota Camry",
+      vehicle_model: "Toyota Camry",
+      license_number: "ABCD123",
+      searchText: "End of month month close month end target",
+      vehicle_type: "Car",
+      vehicle_color: "Blue"
+    },
+    {
+      type: "preset",
+      id: "in-one-month",
+      label: "Lexus 350",
+      vehicle_model: "Lexus 350",
+      license_number: "ABCD123",
+      searchText: "In one month next month thirty days target",
+      vehicle_type: "Car",
+      vehicle_color: "Blue"
+    },
+  ]
 
   const vehicleOptions: VehicleOption[] = [
     noVehicleOption,
@@ -516,9 +655,16 @@ function VehicleSelectionCombobox({
     customVehicleOption,
   ]
 
+  const vehicleTypes = [
+    { label: "Select a type", value: null },
+    { label: "Car", value: "Car" },
+    { label: "Bus", value: "Bus" },
+    { label: "Motorbike", value: "Motorbike" },
+    { label: "Truck", value: "Truck" }
+  ]
+
   const activePreset =
-    value?.type === "preset"
-      ? (presetOptions.find((option) => option.id === value.id) ?? null)
+    value?.id? (presetOptions.find((option) => option.id === value.id) ?? null)
       : !value
         ? noVehicleOption
         : null
@@ -528,7 +674,7 @@ function VehicleSelectionCombobox({
       return
     }
 
-    setDraftVehicle(value?.licence)
+    // setDraftVehicle(value?.license_number)
   }, [pickerOpen, today, value])
 
   function handleOptionChange(nextValue: VehicleOption | null) {
@@ -550,20 +696,38 @@ function VehicleSelectionCombobox({
       type: "preset",
       id: nextValue.id,
       label: nextValue.label,
-      licence: nextValue.licence,
+      vehicle_model: nextValue.vehicle_model,
+      license_number: nextValue.license_number,
+      vehicle_color: nextValue.vehicle_color,
+      vehicle_type: nextValue.vehicle_type
     })
   }
 
-  function handleConfirmCustomVehicle() {
-    if (!draftVehicle) {
-      return
+  const validateForm = ()=>{
+    if(vehicleModelRef.current?.value && licenseNumberRef.current?.value){
+      setDisableSubmit(false)
+    } else {
+      setDisableSubmit(true)
     }
+  }
 
-    onValueChange({
-      type: "custom",
-      label: draftVehicle,
-      licence: draftVehicle,
-    })
+  function handleConfirmCustomVehicle() {
+    // if (!draftVehicle) {
+    //   return
+    // }
+
+    const vehicleData = {
+      vehicle_model: vehicleModelRef.current?.value,
+      license_number: licenseNumberRef.current?.value,
+      vehicle_color: vehicleColorRef.current?.value,
+      vehicle_type: vehicleTypeRef.current?.value
+    }
+    console.log("vehicleData", vehicleData)
+    // onValueChange({
+    //   type: "custom",
+    //   label: draftVehicle,
+    //   licence: draftVehicle,
+    // })
     setPickerOpen(false)
   }
 
@@ -610,22 +774,102 @@ function VehicleSelectionCombobox({
       </Combobox>
 
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-        <DialogContent className="flex w-auto max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden sm:max-w-none">
+        <DialogContent >
           <DialogHeader>
-            <DialogTitle>Pick a vehicle</DialogTitle>
+            <DialogTitle>Add a vehicle</DialogTitle>
           </DialogHeader>
+          <FieldGroup>
+            <Field className="max-w-xs">
+              <FieldLabel htmlFor="vehicle-model">Vehicle Model<span className="text-destructive">*</span></FieldLabel>
+              <Input
+                id="vehicle-model"
+                type="text"
+                placeholder="Enter your vehicle model"
+                ref={vehicleModelRef}
+                onChange={validateForm}
+              />
+              <FieldDescription>
+                e.g Toyota Camry.
+              </FieldDescription>
+            </Field>
 
-          {/* <div className="py-3">
-            <Calendar
-              mode="single"
-              selected={draftDate}
-              onSelect={setDraftDate}
-              defaultMonth={draftDate ?? today}
-              numberOfMonths={2}
-              pagedNavigation
-              showOutsideDays={false}
-            />
-          </div> */}
+            <Field className="max-w-xs">
+              <FieldLabel htmlFor="vehicle-license">License Number<span className="text-destructive">*</span></FieldLabel>
+              <Input
+                id="vehicle-license"
+                type="text"
+                placeholder="Enter your vehicle license no."
+                ref={licenseNumberRef}
+                onChange={validateForm}
+              />
+              <FieldDescription>
+                Vehicle license plate number.
+              </FieldDescription>
+            </Field>
+
+            <Field className="max-w-xs">
+              <FieldLabel htmlFor="select-fruit">Vehicle Type</FieldLabel>
+              <Select items={vehicleTypes}>
+                <SelectTrigger id="select-fruit">
+                  <SelectValue ref={vehicleTypeRef} />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  <SelectGroup>
+                    {vehicleTypes.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                Select the vehicle type.
+              </FieldDescription>
+            </Field>
+
+            <Field data-invalid={invalidColor || undefined}>
+              <FieldLabel htmlFor={colorId}>Vehicle color</FieldLabel>
+              <ColorPicker
+                id={colorId}
+                name="vehicleColor"
+                required
+                invalid={invalidColor}
+                aria-describedby={`${colorId}-hint`}
+                onValueChange={(next) => {
+                  if (next) setInvalidColor(false)
+                }}
+              >
+                <ColorPickerInput 
+                  placeholder="Type or pick a color"
+                  ref={vehicleColorRef}
+                />
+                <ColorPickerContent />
+              </ColorPicker>
+              {/* One id for both, so aria-describedby follows whichever shows. */}
+              {invalidColor ? (
+                <FieldError id={`${colorId}-hint`}>
+                  Choose a vehicle color to continue.
+                </FieldError>
+              ) : (
+                <FieldDescription id={`${colorId}-hint`}>
+                  Used at the park checkin for easy identification.
+                </FieldDescription>
+              )}
+            </Field>
+            {/* <div className="flex items-center gap-2">
+              <Button type="submit">Save</Button>
+              <Button type="reset" variant="outline">
+                Reset
+              </Button>
+              <p
+                role="status"
+                className="text-muted-foreground ms-auto min-w-0 truncate text-sm"
+              >
+                {saved && `Saved ${saved.toUpperCase()}`}
+              </p>
+            </div> */}
+          </FieldGroup>
 
           <DialogFooter>
             <DialogClose render={<Button variant="outline" size="sm" />}>
@@ -634,7 +878,7 @@ function VehicleSelectionCombobox({
             <Button
               size="sm"
               onClick={handleConfirmCustomVehicle}
-              disabled={!draftVehicle}
+              disabled={disableSubmit}
             >
               Confirm
             </Button>
@@ -649,7 +893,9 @@ function VehicleSelectionCombobox({
 /////// Order Summary //////////
 
 type CheckoutFormOrderSummaryProps = {
-  promoCode: string
+  formData: CheckoutFormData
+  totalQuantity: number
+  parkData: Park
   onPromoCodeChange: (value: string) => void
 }
 
@@ -671,26 +917,31 @@ export interface OrderSummary {
   promoDiscount: number
 }
 
-export const orderSummary: OrderSummary = {
-  park: {
-    id: "1",
-    name: 'Lagos City Park 1',
-    address: "404 Not found",
-    price: 299.99,
-    original_price: 299.99,
-    quantity: 1,
-    image: 'https://assets.shadcnstore.com/shadcnstore.com/stock/e-commerce/premium-wireless-headphones.600w.7d1414.avif',
-  },
-  shipping: 15.99,
-  tax: 27.54,
+// export const orderSummary: OrderSummary = {
+//   park: {
+//     id: "1",
+//     name: 'Lagos City Park 1',
+//     address: "404 Not found",
+//     price: 299.99,
+//     original_price: 299.99,
+//     quantity: 1,
+//     image: 'https://assets.shadcnstore.com/shadcnstore.com/stock/e-commerce/premium-wireless-headphones.600w.7d1414.avif',
+//   },
+//   shipping: 15.99,
+//   tax: 27.54,
+//   discount: 0,
+//   promoDiscount: 0,
+// }
+const additionalPriceData = {
+  tax: 0,
   discount: 0,
-  promoDiscount: 0,
+  promoDiscount: 0
 }
 
-export function CheckoutFormOrderSummary({ promoCode, onPromoCodeChange }: CheckoutFormOrderSummaryProps) {
-  const subtotal = orderSummary.park.price * orderSummary.park.quantity
+export function CheckoutFormOrderSummary({ formData, parkData, totalQuantity, onPromoCodeChange }: CheckoutFormOrderSummaryProps) {
+  const subtotal = parkData.rate * totalQuantity
   const total =
-    subtotal + orderSummary.shipping + orderSummary.tax - orderSummary.discount - orderSummary.promoDiscount
+    subtotal + additionalPriceData.tax - additionalPriceData.discount - additionalPriceData.promoDiscount
 
   const updateQuantity = (id: string, increment: boolean) => {
     // setItems(currentItems =>
@@ -707,7 +958,7 @@ export function CheckoutFormOrderSummary({ promoCode, onPromoCodeChange }: Check
       </CardHeader>
       <CardContent className='flex flex-col gap-4'>
         <div className='flex flex-col gap-4'>
-            <div key={orderSummary.park.id} className='flex gap-4'>
+            <div key={parkData.id} className='flex gap-4'>
               {/* <div className='relative'>
                 <img src={item.image} alt={item.name} className='size-16 rounded-lg object-cover' />
                 <Badge
@@ -718,9 +969,9 @@ export function CheckoutFormOrderSummary({ promoCode, onPromoCodeChange }: Check
                 </Badge>
               </div> */}
               <div className='min-w-0 flex-1'>
-                <h4 className='truncate text-sm font-medium'>{orderSummary.park.name}</h4>
-                <p className='text-muted-foreground text-xs'>{orderSummary.park.address}</p>
-                <p className='mt-1 text-sm font-medium'>₦{orderSummary.park.price}</p>
+                <h4 className='truncate text-sm font-medium'>{parkData.park_name}</h4>
+                <p className='text-muted-foreground text-xs'>{parkData.address}</p>
+                <p className='mt-1 text-sm font-medium'>₦{parkData.rate}</p>
               </div>
 
               {/* <div className='mt-4 flex items-center justify-between'>
@@ -794,15 +1045,15 @@ export function CheckoutFormOrderSummary({ promoCode, onPromoCodeChange }: Check
           </div> */}
           <div className='flex justify-between text-sm'>
             <span className='text-muted-foreground'>Tax</span>
-            <span>₦{orderSummary.tax.toFixed(2)}</span>
+            <span>₦{additionalPriceData.tax.toFixed(2)}</span>
           </div>
-          {orderSummary.promoDiscount > 0 ? (
+          {additionalPriceData.promoDiscount > 0 ? (
             <div className='flex justify-between text-sm text-green-600'>
               <span className='flex items-center gap-1'>
                 <Tag className='size-3' aria-hidden='true' />
                 Promo discount
               </span>
-              <span>-₦{orderSummary.promoDiscount.toFixed(2)}</span>
+              <span>-₦{additionalPriceData.promoDiscount.toFixed(2)}</span>
             </div>
           ) : null}
         </div>

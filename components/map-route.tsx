@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useId } from "react";
 import { cn } from "@/lib/utils";
 
 import {
   Map,
+  MapPopup, 
+  useMap,
+  MarkerPopup,
+  MapGeoJSON,
   MapMarker,
   MarkerContent,
   MarkerTooltip,
@@ -13,7 +17,9 @@ import {
   RouteMarker,
   RouteProgress,
 } from "@/components/ui/map";
-import { Car } from "lucide-react";
+import { Badge } from "./reui/badge";
+import type { MapMouseEvent, MapGeoJSONFeature } from "maplibre-gl";
+import { Car, SquareLetterPIcon } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 
 const stops = [
@@ -286,6 +292,576 @@ export function OsrmRouteMap() {
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+///////////////// GeoJSON
+
+
+// Generate random points around NYC
+function generateRandomPoints(count: number) {
+  const center = { lng: -73.98, lat: 40.75 };
+  const features = [];
+
+  for (let i = 0; i < count; i++) {
+    const lng = center.lng + (Math.random() - 0.5) * 0.15;
+    const lat = center.lat + (Math.random() - 0.5) * 0.1;
+    features.push({
+      type: "Feature" as const,
+      properties: {
+        id: i,
+        name: `Location ${i + 1}`,
+        category: ["Restaurant", "Cafe", "Bar", "Shop"][
+          Math.floor(Math.random() * 4)
+        ],
+      },
+      geometry: {
+        type: "Point" as const,
+        coordinates: [lng, lat],
+      },
+    });
+  }
+
+  return {
+    type: "FeatureCollection" as const,
+    features,
+  };
+}
+
+// 200 markers - would be slow with DOM markers, but fast with layers
+const pointsData = generateRandomPoints(200);
+
+interface SelectedPoint {
+  id: number;
+  name: string;
+  category: string;
+  coordinates: [number, number];
+}
+
+function MarkersLayer() {
+  const { map, isLoaded } = useMap();
+  const id = useId();
+  const sourceId = `markers-source-${id}`;
+  const layerId = `markers-layer-${id}`;
+  const [selectedPoint, setSelectedPoint] = useState<SelectedPoint | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!map || !isLoaded) return;
+
+    map.addSource(sourceId, {
+      type: "geojson",
+      data: pointsData,
+    });
+
+    map.addLayer({
+      id: layerId,
+      type: "circle",
+      source: sourceId,
+      paint: {
+        "circle-radius": 6,
+        "circle-color": "#3b82f6",
+        "circle-stroke-width": 2,
+        "circle-stroke-color": "#ffffff",
+        // add more paint properties here to customize the appearance of the markers
+      },
+    });
+
+    const handleClick = (
+      e: MapMouseEvent & {
+        features?: MapGeoJSONFeature[];
+      },
+    ) => {
+      if (!e.features?.length) return;
+
+      const feature = e.features[0];
+      const coords = (feature.geometry as GeoJSON.Point).coordinates as [
+        number,
+        number,
+      ];
+
+      setSelectedPoint({
+        id: feature.properties?.id,
+        name: feature.properties?.name,
+        category: feature.properties?.category,
+        coordinates: coords,
+      });
+    };
+
+    const handleMouseEnter = () => {
+      map.getCanvas().style.cursor = "pointer";
+    };
+
+    const handleMouseLeave = () => {
+      map.getCanvas().style.cursor = "";
+    };
+
+    map.on("click", layerId, handleClick);
+    map.on("mouseenter", layerId, handleMouseEnter);
+    map.on("mouseleave", layerId, handleMouseLeave);
+
+    return () => {
+      map.off("click", layerId, handleClick);
+      map.off("mouseenter", layerId, handleMouseEnter);
+      map.off("mouseleave", layerId, handleMouseLeave);
+
+      try {
+        if (map.getLayer(layerId)) map.removeLayer(layerId);
+        if (map.getSource(sourceId)) map.removeSource(sourceId);
+      } catch {
+        // ignore cleanup errors
+      }
+    };
+  }, [map, isLoaded, sourceId, layerId]);
+
+  return (
+    <>
+      {selectedPoint && (
+        <MapPopup
+          longitude={selectedPoint.coordinates[0]}
+          latitude={selectedPoint.coordinates[1]}
+          onClose={() => setSelectedPoint(null)}
+          closeOnClick={false}
+          focusAfterOpen={false}
+          offset={10}
+          closeButton
+        >
+          <div className="min-w-24">
+            <p className="font-medium">{selectedPoint.name}</p>
+            <p className="text-muted-foreground text-sm">
+              {selectedPoint.category}
+            </p>
+          </div>
+        </MapPopup>
+      )}
+    </>
+  );
+}
+
+export function LayerMarkersExample() {
+  return (
+    <div className="h-[420px] w-full">
+      <Map center={[-73.98, 40.75]} zoom={11}>
+        <MarkersLayer />
+      </Map>
+    </div>
+  );
+}
+
+/////////////////// Popoup
+
+
+import { Button } from "@/components/ui/button";
+import { Star, Navigation, Clock, ExternalLink } from "lucide-react";
+import Image from "next/image";
+
+const places = [
+  {
+    id: 1,
+    name: "The Metropolitan Museum of Art",
+    label: "Museum",
+    category: "Museum",
+    rating: 4.8,
+    reviews: 12453,
+    hours: "10:00 AM - 5:00 PM",
+    image:
+      "https://images.unsplash.com/photo-1575223970966-76ae61ee7838?w=300&h=200&fit=crop",
+    lng: -73.9632,
+    lat: 40.7794,
+  },
+  {
+    id: 2,
+    name: "Brooklyn Bridge",
+    label: "Landmark",
+    category: "Landmark",
+    rating: 4.9,
+    reviews: 8234,
+    hours: "Open 24 hours",
+    image:
+      "https://images.unsplash.com/photo-1496588152823-86ff7695e68f?w=300&h=200&fit=crop",
+    lng: -73.9969,
+    lat: 40.7061,
+  },
+  {
+    id: 3,
+    name: "Grand Central Terminal",
+    label: "Transit",
+    category: "Transit",
+    rating: 4.7,
+    reviews: 5621,
+    hours: "5:15 AM - 2:00 AM",
+    image:
+      "https://images.unsplash.com/photo-1534430480872-3498386e7856?w=300&h=200&fit=crop",
+    lng: -73.9772,
+    lat: 40.7527,
+  },
+];
+
+export function PopupExample() {
+  return (
+    <div className="h-[500px] w-full">
+      <Map center={[-73.98, 40.74]} zoom={11}>
+        {places.map((place) => (
+          <MapMarker key={place.id} longitude={place.lng} latitude={place.lat}>
+            <MarkerContent>
+              {/* <div className="size-5 cursor-pointer rounded-full border-2 border-white bg-rose-500 shadow-lg transition-transform hover:scale-110" /> */}
+              <SquareLetterPIcon
+                // className="fill-black stroke-white dark:fill-white"
+                size={28}
+              />
+              <MarkerLabel position="bottom">{place.label}</MarkerLabel>
+            </MarkerContent>
+            <MarkerPopup className="w-62 p-0">
+              <div className="relative h-32 overflow-hidden rounded-t-md">
+                <Image
+                  fill
+                  src={place.image}
+                  alt={place.name}
+                  className="object-cover"
+                />
+              </div>
+              <div className="space-y-2 p-3">
+                <div>
+                  <p className="text-muted-foreground pb-0.5 text-[11px] font-medium tracking-wide uppercase">
+                    {place.category}
+                  </p>
+                  <h3 className="text-foreground leading-tight font-semibold">
+                    {place.name}
+                  </h3>
+                </div>
+                <div className="flex items-center gap-3 text-sm">
+                  <div className="flex items-center gap-1">
+                    <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                    <span className="font-medium">{place.rating}</span>
+                    <span className="text-muted-foreground">
+                      ({place.reviews.toLocaleString()})
+                    </span>
+                  </div>
+                </div>
+                <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
+                  <Clock className="size-3.5" />
+                  <span>{place.hours}</span>
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <Button size="sm" className="flex-1">
+                    <Navigation className="size-3.5" />
+                    Directions
+                  </Button>
+                  <Button size="icon-sm" variant="outline">
+                    <ExternalLink className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+            </MarkerPopup>
+          </MapMarker>
+        ))}
+      </Map>
+    </div>
+  );
+}
+
+////////////////// Polygon
+
+
+// Inline GeoJSON polygon covering a downtown area.
+const area: GeoJSON.FeatureCollection = {
+  type: "FeatureCollection",
+  features: [
+    {
+      type: "Feature",
+      properties: {},
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [-122.42, 37.78],
+            [-122.398, 37.785],
+            [-122.392, 37.768],
+            [-122.412, 37.758],
+            [-122.43, 37.77],
+            [-122.42, 37.78],
+          ],
+        ],
+      },
+    },
+  ],
+};
+
+export function MapOverlayExample() {
+  return (
+    <div className="h-[420px] w-full">
+      {/* Default basemap with a translucent GeoJSON polygon on top. */}
+      <Map center={[-122.41, 37.772]} zoom={12}>
+        <MapGeoJSON
+          data={area}
+          fillPaint={{ "fill-color": "#3b82f6", "fill-opacity": 0.25 }}
+          linePaint={{ "line-color": "#2563eb", "line-width": 2 }}
+        />
+      </Map>
+    </div>
+  );
+}
+
+///////////////////////
+
+interface SelectedPark {
+  id: number;
+  name: string;
+  status: string;
+  coordinates: [number, number];
+  label: "Landmark",
+  rating: number,
+  reviews: number,
+  hours: string,
+  image: string,
+  lng: number,
+  lat: number,
+}
+
+function ParkMarkersLayer({
+  parkPoints
+}:{
+  parkPoints: GeoJSON.FeatureCollection
+}) {
+  const { map, isLoaded } = useMap();
+  const id = useId();
+  const sourceId = `markers-source-${id}`;
+  const layerId = `markers-layer-${id}`;
+  const [selectedPoint, setSelectedPoint] = useState<SelectedPark | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!map || !isLoaded) return;
+
+    map.addSource(sourceId, {
+      type: "geojson",
+      data: parkPoints,
+    });
+
+    map.addLayer({
+      id: layerId,
+      type: "circle",
+      source: sourceId,
+      paint: {
+        "circle-radius": 6,
+        "circle-color": "#fcad03",
+        "circle-stroke-width": 2,
+        "circle-stroke-color": "#ffffff",
+        // add more paint properties here to customize the appearance of the markers
+      },
+    });
+
+    const handleClick = (
+      e: MapMouseEvent & {
+        features?: MapGeoJSONFeature[];
+      },
+    ) => {
+      if (!e.features?.length) return;
+
+      const feature = e.features[0];
+      const coords = (feature.geometry as GeoJSON.Point).coordinates as [
+        number,
+        number,
+      ];
+
+      setSelectedPoint({
+        id: feature.properties?.id,
+        name: feature.properties?.name,
+        status: feature.properties?.status,
+        coordinates: coords,
+        label: feature.properties?.label,
+        rating: feature.properties?.rating,
+        reviews: feature.properties?.reviews,
+        hours: feature.properties?.hours,
+        image: feature.properties?.image,
+        lng: feature.properties?.lng,
+        lat: feature.properties?.lat,
+      });
+    };
+
+    const handleMouseEnter = () => {
+      map.getCanvas().style.cursor = "pointer";
+    };
+
+    const handleMouseLeave = () => {
+      map.getCanvas().style.cursor = "";
+    };
+
+    map.on("click", layerId, handleClick);
+    map.on("mouseenter", layerId, handleMouseEnter);
+    map.on("mouseleave", layerId, handleMouseLeave);
+
+    return () => {
+      map.off("click", layerId, handleClick);
+      map.off("mouseenter", layerId, handleMouseEnter);
+      map.off("mouseleave", layerId, handleMouseLeave);
+
+      try {
+        if (map.getLayer(layerId)) map.removeLayer(layerId);
+        if (map.getSource(sourceId)) map.removeSource(sourceId);
+      } catch {
+        // ignore cleanup errors
+      }
+    };
+  }, [map, isLoaded, sourceId, layerId]);
+
+  return (
+    <>
+      {selectedPoint && (
+        <MapPopup
+          longitude={selectedPoint.coordinates[0]}
+          latitude={selectedPoint.coordinates[1]}
+          onClose={() => setSelectedPoint(null)}
+          closeOnClick={false}
+          focusAfterOpen={false}
+          offset={10}
+          closeButton
+          className="w-62 p-0"
+        >
+          {/* <div className="min-w-24">
+            <p className="font-medium">{selectedPoint.name}</p>
+            <p className="text-muted-foreground text-sm">
+              {selectedPoint.category}
+            </p>
+          </div> */}
+          <div className="relative h-32 overflow-hidden rounded-t-md">
+            <img
+              // fill
+              src={selectedPoint.image}
+              alt={selectedPoint.name}
+              className="object-cover"
+            />
+          </div>
+          <div className="space-y-2 p-3">
+            <div>
+              {/* <p className="text-muted-foreground pb-0.5 text-[11px] font-medium tracking-wide uppercase">
+                {selectedPoint.status}
+              </p> */}
+              <Badge className="pb-0.5 my-2" variant={selectedPoint.status === "Open"? "success-light": "secondary"} size="xs">
+                  {selectedPoint.status}
+              </Badge>
+              <h3 className="text-foreground leading-tight font-semibold">
+                {selectedPoint.name}
+              </h3>
+            </div>
+            <div className="flex items-center gap-3 text-sm">
+              <div className="flex items-center gap-1">
+                <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                <span className="font-medium">{selectedPoint.rating}</span>
+                <span className="text-muted-foreground">
+                  ({selectedPoint.reviews.toLocaleString()})
+                </span>
+              </div>
+            </div>
+            <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
+              <Clock className="size-3.5" />
+              <span>{selectedPoint.hours}</span>
+            </div>
+            <div className="flex gap-2 pt-1">
+              <Button size="sm" className="flex-1">
+                <Navigation className="size-3.5" />
+                Directions
+              </Button>
+              <Button size="icon-sm" variant="outline">
+                <ExternalLink className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+        </MapPopup>
+      )}
+    </>
+  );
+}
+
+
+export function ParksMap({
+  parkPoints,
+  mapCenter
+}:{
+  parkPoints: GeoJSON.FeatureCollection
+  mapCenter: {latitude: number; longitude: number;}
+}) {
+  console.log('mapCenter',mapCenter)
+  return (
+    <div className="h-full w-full">
+      {/* <Map center={[-73.98, 40.74]} zoom={11}>
+        {places.map((place) => (
+          <MapMarker key={place.id} longitude={place.lng} latitude={place.lat}>
+            <MarkerContent>
+              // <div className="size-5 cursor-pointer rounded-full border-2 border-white bg-rose-500 shadow-lg transition-transform hover:scale-110" />
+              <SquareLetterPIcon
+                // className="fill-blue stroke-white dark:fill-blue"
+                className="stroke-[#1c30c7] dark:stroke-white"
+                size={28}
+              />
+              <MarkerLabel position="bottom">{place.label}</MarkerLabel>
+            </MarkerContent>
+            <MarkerPopup className="w-62 p-0">
+              <div className="relative h-32 overflow-hidden rounded-t-md">
+                <Image
+                  fill
+                  src={place.image}
+                  alt={place.name}
+                  className="object-cover"
+                />
+              </div>
+              <div className="space-y-2 p-3">
+                <div>
+                  <p className="text-muted-foreground pb-0.5 text-[11px] font-medium tracking-wide uppercase">
+                    {place.status}
+                  </p>
+                  <Badge className="pb-0.5 my-2" variant={place.status === "Open"? "success-light": "secondary"} size="xs">
+                      {place.status}
+                  </Badge>
+                  <h3 className="text-foreground leading-tight font-semibold">
+                    {place.name}
+                  </h3>
+                </div>
+                <div className="flex items-center gap-3 text-sm">
+                  <div className="flex items-center gap-1">
+                    <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                    <span className="font-medium">{place.rating}</span>
+                    <span className="text-muted-foreground">
+                      ({place.reviews.toLocaleString()})
+                    </span>
+                  </div>
+                </div>
+                <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
+                  <Clock className="size-3.5" />
+                  <span>{place.hours}</span>
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <Button size="sm" className="flex-1">
+                    <Navigation className="size-3.5" />
+                    Directions
+                  </Button>
+                  <Button size="icon-sm" variant="outline">
+                    <ExternalLink className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+            </MarkerPopup>
+          </MapMarker>
+        ))}
+      </Map> */}
+      <Map center={[mapCenter.longitude, mapCenter.latitude]} zoom={14.2} attributionControl={false}>
+        <ParkMarkersLayer parkPoints={parkPoints} />
+        {(mapCenter.latitude && mapCenter.longitude) && (
+          <MapMarker
+            longitude={mapCenter.longitude}
+            latitude={mapCenter.latitude}
+          >
+            <MarkerContent>
+              <div className="ring-background grid shadow-md ring-2 size-6 place-items-center rounded-full bg-emerald-500 before:absolute before:inset-0 before:animate-ping before:rounded-full before:bg-emerald-400 before:opacity-75 before:duration-1500 after:absolute after:inset-0 after:animate-ping after:rounded-full after:bg-emerald-400 after:opacity-40 after:delay-500 after:duration-1500">
+                <Car className="size-3 text-white" />
+              </div>
+            </MarkerContent>
+          </MapMarker>
+        )}
+      </Map>
     </div>
   );
 }

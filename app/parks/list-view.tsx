@@ -8,7 +8,8 @@ import {
     SlidersHorizontal, 
     X,
     CarFrontIcon,
-    BusFrontIcon
+    BusFrontIcon,
+    MotorbikeIcon
 } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -34,254 +35,108 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { RouteIcon } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
-export function ParkList() {
+type Review = {
+  rating: number
+  comment: string
+}
+
+interface IData {
+  id: string
+  park_name: string
+  description: string
+  address: string
+  city: string
+  state: string
+  country: string
+  opening_time: string
+  closing_time: string
+  penalty_fee_limit: number
+  latitude: number
+  longitude: number
+  status: string
+  email: string
+  phone: string
+  minimum_reservation_period: number
+  maximum_reservation_period: number
+  is_active: boolean
+  rating: number
+  grace_period: number
+  total_capacity: number
+  available_slots: number
+  grace_period_unit_type: string
+  supported_vehicle_types: string
+  rate: number
+  unit_type: string
+  overstay_penalty_rate: number
+  overstay_penalty_unit_type: string
+  amenities: string
+  brand_icon: string
+  images: {
+    id: string
+    file_url: string
+    file_type: string
+    file_name: string
+  }[]
+  reviews: Review[]
+}
+
+interface Reservation {
+  id: string
+}
+
+const EARTH_RADIUS_M = 6_371_000; // mean Earth radius in meters
+
+const toRadians = (deg: number): number => (deg * Math.PI) / 180;
+
+export function distanceMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const phi1 = toRadians(lat1);
+  const phi2 = toRadians(lat2);
+  const dPhi = toRadians(lat2 - lat1);
+  const dLambda = toRadians(lon2 - lon1);
+
+  const a =
+    Math.sin(dPhi / 2) ** 2 +
+    Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2;
+
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(a));
+}
+
+type Location = {
+  latitude: number
+  longitude: number
+}
+
+export function ParkList({
+  parks,
+  currentLocation,
+  currentReservation
+}:{
+  parks: IData[]
+  currentLocation?: Location
+  currentReservation?: Reservation
+}) {
     const router = useRouter();
     const openPark = ()=>{
         router.push('/park')
     }
 
-    const parks = [
-        {
-            "name": "Lagos City Park 1",
-            "description": "",
-            "images": [],
-            "rating": 4,
-            "address": "404 Not found",
-            "geolocation": {
-                longitude: 0,
-                lattitude: 0
-            },
-            "price": 300,
-            "price_unit": "hour",
-            "currency": "NGN",
-            "status": "Open",
-            "reviews": [
-                {
-                    "rating": 4,
-                    "comment": ""
-                }
-            ],
-            available_slots: 10,
-            total_slots: 15,
-            supported_vehicles: ["car","bus","truck","trailer"]
-        },
-        {
-            "name": "Lagos City Park 1",
-            "description": "",
-            "images": [],
-            "rating": 4,
-            "address": "404 Not found",
-            "geolocation": {
-                longitude: 0,
-                lattitude: 0
-            },
-            "price": 300,
-            "price_unit": "hour",
-            "currency": "NGN",
-            "status": "Closed",
-            "reviews": [
-                {
-                    "rating": 4,
-                    "comment": ""
-                }
-            ],
-            available_slots: 10,
-            total_slots: 15,
-            supported_vehicles: ["car","bus","truck","trailer"]
-        },
-        {
-            "name": "Lagos City Park 1",
-            "description": "",
-            "images": [],
-            "rating": 4,
-            "address": "404 Not found",
-            "geolocation": {
-                longitude: 0,
-                lattitude: 0
-            },
-            "price": 300,
-            "price_unit": "hour",
-            "currency": "NGN",
-            "status": "Open",
-            "reviews": [
-                {
-                    "rating": 4,
-                    "comment": ""
-                }
-            ],
-            available_slots: 10,
-            total_slots: 15,
-            supported_vehicles: ["car","bus","truck","trailer"]
-        },
-        {
-            "name": "Lagos City Park 1",
-            "description": "",
-            "images": [],
-            "rating": 4,
-            "address": "404 Not found",
-            "geolocation": {
-                longitude: 0,
-                lattitude: 0
-            },
-            "price": 300,
-            "price_unit": "hour",
-            "currency": "NGN",
-            "status": "Open",
-            "reviews": [
-                {
-                    "rating": 4,
-                    "comment": ""
-                }
-            ],
-            available_slots: 10,
-            total_slots: 15,
-            supported_vehicles: ["car","bus","truck","trailer"]
-        },
-        {
-            "name": "Lagos City Park 1",
-            "description": "",
-            "images": [],
-            "rating": 4,
-            "address": "404 Not found",
-            "geolocation": {
-                longitude: 0,
-                lattitude: 0
-            },
-            "price": 300,
-            "price_unit": "hour",
-            "currency": "NGN",
-            "status": "Open",
-            "reviews": [
-                {
-                    "rating": 4,
-                    "comment": ""
-                }
-            ],
-            available_slots: 10,
-            total_slots: 15,
-            supported_vehicles: ["car","bus","truck","trailer"]
-        },
-        {
-            "name": "Lagos City Park 1",
-            "description": "",
-            "images": [],
-            "rating": 4,
-            "address": "404 Not found",
-            "geolocation": {
-                longitude: 0,
-                lattitude: 0
-            },
-            "price": 300,
-            "price_unit": "hour",
-            "currency": "NGN",
-            "status": "Open",
-            "reviews": [
-                {
-                    "rating": 4,
-                    "comment": ""
-                }
-            ],
-            available_slots: 10,
-            total_slots: 15,
-            supported_vehicles: ["car","bus","truck","trailer"]
-        },
-        {
-            "name": "Lagos City Park 1",
-            "description": "",
-            "images": [],
-            "rating": 4,
-            "address": "404 Not found",
-            "geolocation": {
-                longitude: 0,
-                lattitude: 0
-            },
-            "price": 300,
-            "price_unit": "hour",
-            "currency": "NGN",
-            "status": "Open",
-            "reviews": [
-                {
-                    "rating": 4,
-                    "comment": ""
-                }
-            ],
-            available_slots: 10,
-            total_slots: 15,
-            supported_vehicles: ["car","bus","truck","trailer"]
-        },
-        {
-            "name": "Lagos City Park 1",
-            "description": "",
-            "images": [],
-            "rating": 4,
-            "address": "404 Not found",
-            "geolocation": {
-                longitude: 0,
-                lattitude: 0
-            },
-            "price": 300,
-            "price_unit": "hour",
-            "currency": "NGN",
-            "status": "Open",
-            "reviews": [
-                {
-                    "rating": 4,
-                    "comment": ""
-                }
-            ],
-            available_slots: 10,
-            total_slots: 15,
-            supported_vehicles: ["car","bus","truck","trailer"]
-        },
-        {
-            "name": "Lagos City Park 1",
-            "description": "",
-            "images": [],
-            "rating": 4,
-            "address": "404 Not found",
-            "geolocation": {
-                longitude: 0,
-                lattitude: 0
-            },
-            "price": 300,
-            "price_unit": "hour",
-            "currency": "NGN",
-            "status": "Open",
-            "reviews": [
-                {
-                    "rating": 4,
-                    "comment": ""
-                }
-            ],
-            available_slots: 10,
-            total_slots: 15,
-            supported_vehicles: ["car","bus","truck","trailer"]
-        },
-        {
-            "name": "Lagos City Park 1",
-            "description": "",
-            "images": [],
-            "rating": 4,
-            "address": "404 Not found",
-            "geolocation": {
-                longitude: 0,
-                lattitude: 0
-            },
-            "price": 300,
-            "price_unit": "hour",
-            "currency": "NGN",
-            "status": "Open",
-            "reviews": [
-                {
-                    "rating": 4,
-                    "comment": ""
-                }
-            ],
-            available_slots: 10,
-            total_slots: 15,
-            supported_vehicles: ["car","bus","truck","trailer"]
-        }
-    ]
+    const getDistance = (park: IData)=>{
+      if(currentLocation){
+        const distance = distanceMeters(
+          currentLocation?.latitude,
+          currentLocation?.longitude,
+          park.latitude,
+          park.longitude,
+        )
+        return distance > 1000? `${(distance/100).toFixed(1)}km`: `${distance.toFixed(1)}m`
+      }
+      return "N/A"
+    }
 
     return (
         <div className="flex flex-col gap-3 m-6">
@@ -290,26 +145,27 @@ export function ParkList() {
                 className="h-dvh"
             >
                 {parks.map((park)=>{
-                    const occupancyRate = (park.available_slots/park.total_slots)*100
+                    const occupancyRate = (park.available_slots/park.total_capacity)*100
+                    const supportVehicles: string[] = JSON.parse(park.supported_vehicle_types)
                     return (
                         <Item 
                             variant="outline" 
                             // onClick={()=>{openPark()}} 
-                            render={<a href="/park" />}
+                            render={<a href={`/park/${park.id}`} />}
                             className="my-2"
                         >
                             <ItemHeader>
                             <div className="flex items-center gap-2">
                                 <RouteIcon  className="text-muted-foreground size-3.5" aria-hidden="true" />
-                                <span className="text-muted-foreground text-xs">68km</span>|
-                                <span className="text-muted-foreground text-xs">{`₦${park.price} per ${park.price_unit}`}</span>
+                                <span className="text-muted-foreground text-xs">{getDistance(park)}</span>|
+                                <span className="text-muted-foreground text-xs">{`₦${park.rate} per ${park.unit_type}`}</span>
                             </div>
                             <Badge variant={park.status === "Open"? "success-light": "secondary"} size="xs">
                                 {park.status}
                             </Badge>
                             </ItemHeader>
                             <ItemContent>
-                            <ItemTitle>{park.name}</ItemTitle>
+                            <ItemTitle>{park.park_name}</ItemTitle>
                             <ItemDescription>
                                 {park.address}
                             </ItemDescription>
@@ -344,22 +200,24 @@ export function ParkList() {
                                 </Avatar>
                             </AvatarGroup> */}
                             <div className="flex items-center justify-center gap-3">
+                              {supportVehicles?.map(vehicleType  => (
                                 <IconTile
                                     aria-hidden="true"
                                     className="border-primary/10 bg-primary/10 text-primary dark:border-primary/25 dark:bg-primary/15"
                                 >
+                                  {vehicleType === "Car"? (
                                     <CarFrontIcon />
-                                </IconTile>
-                                <IconTile
-                                    aria-hidden="true"
-                                    className="border-primary/10 bg-primary/10 text-primary dark:border-primary/25 dark:bg-primary/15"
-                                >
+                                  ): vehicleType === "Motorcycle"? (
+                                    <MotorbikeIcon />
+                                  ):(
                                     <BusFrontIcon />
+                                  )}
                                 </IconTile>
+                              ))}
                             </div>
                             <div className="flex items-center gap-2">
                                 <Progress value={occupancyRate} className="w-20" />
-                                <span className="text-muted-foreground text-xs">{park.total_slots-park.available_slots} of {park.total_slots} slots available</span>
+                                <span className="text-muted-foreground text-xs">{park.available_slots} of {park.total_capacity} slots available</span>
                             </div>
                             </ItemFooter>
                         </Item>
