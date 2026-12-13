@@ -14,6 +14,7 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@date-fns/tz": "^1.5.0",
+    "@paystack/inline-js": "^2.28.4",
     "@tanstack/react-virtual": "^3.14.25",
     "axios": "^1.22.0",
     "class-variance-authority": "^0.7.1",
@@ -36,6 +37,7 @@
     "@tailwindcss/postcss": "^4",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^20",
+    "@types/paystack__inline-js": "^1.0.3",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",

@@ -126,7 +126,9 @@ export default function Page() {
     }
     request.get('/v1/parks').then((resp)=>{
       setIsLoading(false)
-      setParkData(resp)
+      if(resp){
+        setParkData(resp)
+      }
     }).catch((err)=>{})
   }, [currentGeolocation]);
 

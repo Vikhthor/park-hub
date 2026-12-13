@@ -8,7 +8,8 @@ const nextConfig: NextConfig = {
     },
     env: {
         HOST_URL: process.env.HOST_URL,
-        CARTO_MAP_KEY: process.env.CARTO_MAP_KEY
+        CARTO_MAP_KEY: process.env.CARTO_MAP_KEY,
+        PAYSTACK_PUBLIC_KEY: process.env.PAYSTACK_PUBLIC_KEY
     },
     images: {
     remotePatterns: [

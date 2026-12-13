@@ -14,15 +14,17 @@ import {
     Minus, 
     Plus, 
     ShoppingBag, 
-    Package,
+    CircleAlertIcon,
     Store, 
     MoveRight,
     ArrowLeft, 
-    Lock,
+    CheckIcon,
     TicketX,
     Gavel
 } from 'lucide-react'
 import {
+  addMinutes,
+  addHours,
   addDays,
   addMonths,
   addWeeks,
@@ -49,6 +51,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogMedia,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+  AlertDialogAction
+} from "@/components/ui/alert-dialog"
 import {
   ColorPicker,
   ColorPickerContent,
@@ -80,31 +93,43 @@ import {
     SelectValue 
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { toast } from '@/components/toast'
 import { ParkingLayout } from "@/components/parking-layout";
 import type { ParkingLevel, ParkingSpot, SpotKind, SpotStatus } from "@/components/parking-layout";
-import { ScheduleDatePicker } from '@/components/schedule-calendar'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { CalendarIcon } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import request from "@/lib/requests"
+import { useSessionStorage } from "@/hooks/use-storage"
+import { useAuth } from "@/components/auth-provider"
+import { formatCurrency } from '@/lib/country-util'
+import PaystackPop from "@paystack/inline-js";
 
 export interface CheckoutFormData {
-  email: string
-  firstName: string
-  lastName: string
-  phone: string
-  address: string
-  city: string
-  state: string
-  zipCode: string
-  country: string
-  cardNumber: string
-  expiryDate: string
-  cvv: string
-  cardName: string
-  saveInfo: boolean
-  sameAsBilling: boolean
-  newsletter: boolean
-  promoCode: string
-  quantity: 1
+  // email: string
+  // firstName: string
+  // lastName: string
+  // phone: string
+  // address: string
+  // city: string
+  // state: string
+  // zipCode: string
+  // country: string
+  // cardNumber: string
+  // expiryDate: string
+  // cvv: string
+  // cardName: string
+  // saveInfo: boolean
+  // sameAsBilling: boolean
+  // newsletter: boolean
+  promoCode?: string
+  payment_method?: string
+  // quantity: 1
 }
 
 const STEPS = [
@@ -115,26 +140,26 @@ const STEPS = [
 
 const STEP_COUNT = 2
 
-const initialCheckoutForm1Data: CheckoutFormData = {
-  email: '',
-  firstName: '',
-  lastName: '',
-  phone: '',
-  address: '',
-  city: '',
-  state: '',
-  zipCode: '',
-  country: 'US',
-  cardNumber: '',
-  expiryDate: '',
-  cvv: '',
-  cardName: '',
-  saveInfo: false,
-  sameAsBilling: true,
-  newsletter: false,
-  promoCode: '',
-  quantity: 1
-}
+// const initialCheckoutForm1Data: CheckoutFormData = {
+//   email: '',
+//   firstName: '',
+//   lastName: '',
+//   phone: '',
+//   address: '',
+//   city: '',
+//   state: '',
+//   zipCode: '',
+//   country: 'US',
+//   cardNumber: '',
+//   expiryDate: '',
+//   cvv: '',
+//   cardName: '',
+//   saveInfo: false,
+//   sameAsBilling: true,
+//   newsletter: false,
+//   promoCode: '',
+//   quantity: 1
+// }
 
 type Review = {
   id: string
@@ -188,12 +213,32 @@ export interface Park {
   reviews: Review[]
 }
 
+interface Reservation {
+  id: string
+  access_code: string
+  start_time: string
+  end_time: string
+  vehicle: {
+    license_number: string,
+    vehicle_model: string,
+    vehicle_color: string,
+    vehicle_type: string
+  }
+}
+
 export default function CheckoutForm() {
   const [isLoading, setIsLoading] = useState(false)
   const [parkData, setParkData] = useState<Park>()
   const [step, setStep] = useState(1)
-  const [formData, setFormData] = useState<CheckoutFormData>(initialCheckoutForm1Data)
+  const [formData, setFormData] = useState<CheckoutFormData>({})
   const [totalQuantity, setTotalQuantity] = useState(1)
+  const [vehicle, setVehicle] = useState<VehicleSelectionValue>(null)
+  const [startTime, setStartTime] = useState("")
+  const [showOrderConfimed, setShowOrderConfirmed] = useState(false)
+  const [showOrderFailed, setShowOrderFailed] = useState(false)
+  const [reservationError, setReservationError] = useState({} as {errTitle?: string, errMsg?: string})
+  const [ sessionUser, setSessionUser ] = useSessionStorage("session-user", {})
+  const {currentReservation, setCurrentReservation} = useAuth()
 
   const router = useRouter()
   const searchParams = useSearchParams();
@@ -228,113 +273,258 @@ export default function CheckoutForm() {
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
-  /** Card numbers read in four-digit groups, so the value is reformatted as it is typed. */
-  const handleCardNumberChange = (value: string) => {
-    const formatted = value
-      .replace(/\s/g, '')
-      .replace(/(.{4})/g, '₦1 ')
-      .trim()
-    handleInputChange('cardNumber', formatted)
+  const handleCheckout = ()=>{
+    const popup = new PaystackPop();
+    // See https://paystack.com/docs/developer-tools/inlinejs/#transaction-request
+    if(!parkData){
+      return
+    }
+
+    let endTime = addMinutes(new Date(startTime), totalQuantity).toLocaleDateString('en-CA', {timeZone: "Africa/Lagos"})
+    if(parkData.unit_type === 'hour'){
+      endTime = addHours(new Date(startTime), totalQuantity).toLocaleDateString('en-CA', {timeZone: "Africa/Lagos"})
+    } else if(parkData.unit_type === 'day'){
+      endTime = addDays(new Date(startTime), totalQuantity).toLocaleDateString('en-CA', {timeZone: "Africa/Lagos"})
+    }
+
+    const reqData = {
+      customer_id: sessionUser.id,
+      start_time: startTime,
+      end_time: endTime,
+      vehicle_id: vehicle?.id,
+      vehicle: {
+        license_number: vehicle?.license_number,
+        vehicle_model: vehicle?.vehicle_model,
+        vehicle_color: vehicle?.vehicle_color,
+        vehicle_type: vehicle?.vehicle_type
+      },
+      park_id: parkData.id
+    }
+    setIsLoading(true)
+    request.post('/v1/reservations', reqData)
+    .then((resp)=>{
+        popup.checkout({
+          key: process.env.PAYSTACK_PUBLIC_KEY || "",
+          email: sessionUser.email? sessionUser.email: "guest@parkbay.africa",
+          amount: Math.round(resp.amount * 100),
+          reference: resp.id,
+          onSuccess: (tx) => {
+            setCurrentReservation(resp as Reservation)
+            toast.success("Payment successful")
+            setShowOrderConfirmed(true)
+            useState(true)
+          },
+          onCancel: () => {
+            toast.error("Payment failed")
+          },
+          onError: (err) => console.error(err),
+        });
+        setIsLoading(false)
+    }).catch((err)=>{
+      setReservationError({
+        errTitle: "Failed to save",
+        errMsg: typeof(err) === 'string'? err: "Something went wrong"
+      })
+      setShowOrderFailed(true)
+      setIsLoading(false)
+    })
   }
 
-  const handleExpiryChange = (value: string) => {
-    const formatted = value.replace(/\D/g, '').replace(/(\d{2})(\d)/, '₦1/₦2')
-    handleInputChange('expiryDate', formatted)
+  const redirectUser = ()=>{
+    router.push('/parks')
+  }
+
+  let disableNextStep = true
+  if(totalQuantity && vehicle && startTime){
+    disableNextStep = false
   }
 
   const nextStep = () => setStep(prev => Math.min(prev + 1, STEPS.length))
   const prevStep = () => setStep(prev => Math.max(prev - 1, 1))
 
   return (
-    <div className='bg-muted/30'>
-      <div className='mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8'>
-        {/* <div className='mb-8 text-center'>
-          <h1 className='mb-2 text-3xl font-bold text-balance'>Secure Checkout</h1>
-          <p className='text-muted-foreground'>Complete your purchase in just a few steps</p>
-        </div> */}
+    <>
+      <div className='bg-muted/30'>
+        <div className='mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8'>
+          {/* <div className='mb-8 text-center'>
+            <h1 className='mb-2 text-3xl font-bold text-balance'>Secure Checkout</h1>
+            <p className='text-muted-foreground'>Complete your purchase in just a few steps</p>
+          </div> */}
 
-        <CheckoutFormProgress step={step} />
+          <CheckoutFormProgress step={step} />
 
-        <div className='grid gap-8 lg:grid-cols-2'>
-          <div className='lg:col-span-1'>
-            <Card>
-              <CardHeader>
-                <CardTitle className='text-balance'>{STEPS[step - 1].title}</CardTitle>
-                <CardDescription>{STEPS[step - 1].description}</CardDescription>
-              </CardHeader>
-              <CardContent className='flex flex-col gap-6'>
-                {step === 1 ? <CheckoutFormScheduleStep 
-                  formData={formData} 
+          <div className='grid gap-8 lg:grid-cols-2'>
+            <div className='lg:col-span-1'>
+              <Card>
+                <CardHeader>
+                  <CardTitle className='text-balance'>{STEPS[step - 1].title}</CardTitle>
+                  <CardDescription>{STEPS[step - 1].description}</CardDescription>
+                </CardHeader>
+                <CardContent className='flex flex-col gap-6'>
+                  {step === 1 ? <CheckoutFormScheduleStep 
+                    // formData={formData} 
+                    parkData={parkData}
+                    onChange={handleInputChange} 
+                    quantity={totalQuantity}
+                    setQuantity={setTotalQuantity}
+                    vehicle={vehicle}
+                    setVehicle={setVehicle}
+                    setStartTime={setStartTime}
+                  /> : null}
+
+                  {/* {step === 2 ? <CheckoutFormShippingStep formData={formData} onChange={handleInputChange} /> : null} */}
+
+                  {/* {step === 2 ? <CheckoutFormParkingSlotStep/>: null} */}
+
+                  {step === 2 ? (
+                    <CheckoutFormPaymentStep
+                      formData={formData}
+                      onChange={handleInputChange}
+                    />
+                  ) : null}
+
+                  <div className='flex justify-between pt-6'>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      onClick={prevStep}
+                      disabled={step === 1}
+                      className='h-9 px-4 py-2 cursor-pointer'
+                    >
+                      <ArrowLeft data-icon='inline-start' />
+                      Back
+                    </Button>
+
+                    {step < STEPS.length ? (
+                      <Button 
+                        onClick={nextStep} 
+                        className='h-9 px-4 py-2 cursor-pointer'
+                        disabled={disableNextStep}
+                      >
+                        Continue
+                      </Button>
+                    ) : (
+                      <Button 
+                        className='h-9 px-4 py-2 cursor-pointer'
+                        onClick={handleCheckout}
+                      >
+                        {/* <Lock data-icon='inline-start' />
+                        Complete Order */}
+                        Proceed
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className='lg:col-span-1'>
+              {parkData && (
+                <CheckoutFormOrderSummary
+                  formData={formData}
+                  totalQuantity={totalQuantity}
                   parkData={parkData}
-                  onChange={handleInputChange} 
-                  quantity={totalQuantity}
-                  setQuantity={setTotalQuantity}
-                /> : null}
-
-                {/* {step === 2 ? <CheckoutFormShippingStep formData={formData} onChange={handleInputChange} /> : null} */}
-
-                {/* {step === 2 ? <CheckoutFormParkingSlotStep/>: null} */}
-
-                {step === 2 ? (
-                  <CheckoutFormPaymentStep
-                    formData={formData}
-                    onChange={handleInputChange}
-                    onCardNumberChange={handleCardNumberChange}
-                    onExpiryChange={handleExpiryChange}
-                  />
-                ) : null}
-
-                <div className='flex justify-between pt-6'>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    onClick={prevStep}
-                    disabled={step === 1}
-                    className='h-9 px-4 py-2 cursor-pointer'
-                  >
-                    <ArrowLeft data-icon='inline-start' />
-                    Back
-                  </Button>
-
-                  {step < STEPS.length ? (
-                    <Button onClick={nextStep} className='h-9 px-4 py-2 cursor-pointer'>
-                      Continue
-                    </Button>
-                  ) : (
-                    <Button className='h-9 px-4 py-2 cursor-pointer'>
-                      <Lock data-icon='inline-start' />
-                      Complete Order
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className='lg:col-span-1'>
-            {parkData && (
-              <CheckoutFormOrderSummary
-                formData={formData}
-                totalQuantity={totalQuantity}
-                parkData={parkData}
-                onPromoCodeChange={value => handleInputChange('promoCode', value)}
-              />
-            )}
+                  onPromoCodeChange={value => handleInputChange('promoCode', value)}
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+
+      <AlertDialog open={showOrderConfimed} onOpenChange={setShowOrderConfirmed}>
+        {/* <AlertDialogTrigger
+          render={<Button variant="outline">View Confirmation</Button>}
+        /> */}
+        <AlertDialogContent className="gap-8 p-8 sm:max-w-sm">
+          <div className="mx-auto flex flex-col items-center justify-center gap-2">
+            <AlertDialogMedia className="bg-info/10 text-info dark:bg-info/20 size-16 rounded-full">
+              <CheckIcon  className="size-5" />
+            </AlertDialogMedia>
+            <AlertDialogTitle className="text-center">
+              Success! Your e-ticket is registered.
+            </AlertDialogTitle>
+            <AlertDialogDescription className="max-w-xs text-center">
+              Please check your email or reservation history for your parking access code.
+            </AlertDialogDescription>
+          </div>
+          <div className="bg-muted/60 grid gap-4 rounded-xl p-4">
+            {[
+              // ["Order Date", "7 September 2024"],
+              ["Park", parkData?.park_name],
+              ["Access Code", currentReservation?.access_code],
+              ["Valid From", currentReservation?.start_time],
+              ["Valid Until", currentReservation?.end_time],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className="flex items-center justify-between text-sm"
+              >
+                <span className="text-muted-foreground font-medium">{label}</span>
+                <span className="text-foreground font-semibold">{value}</span>
+              </div>
+            ))}
+          </div>
+          {/* The footer's built-in `-mx-4 -mb-4` cancels the content's DEFAULT
+              `p-4`. This dialog uses `p-8`, so the breakout has to match it -
+              otherwise the bar (and its top border) stops 1rem short on each
+              side. `px-8` keeps the button aligned with the body above. */}
+          <AlertDialogFooter className="-mx-8 -mb-8 px-8">
+            <AlertDialogCancel
+              size="lg"
+              variant="default"
+              className="w-full sm:w-full"
+              onClick={redirectUser}
+            >
+              Back to Home
+            </AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={showOrderFailed} onOpenChange={setShowOrderFailed}>
+        {/* <AlertDialogTrigger
+          render={<Button variant="destructive">Order Failed</Button>}
+        /> */}
+        <AlertDialogContent>
+          <div className="flex items-start gap-3 py-1">
+            <div className="bg-destructive/10 dark:bg-destructive/10 rounded-full flex size-10 shrink-0 items-center justify-center">
+              <CircleAlertIcon  className="text-destructive size-5" />
+            </div>
+            <div className="flex flex-col justify-center gap-1">
+              <AlertDialogTitle className="text-sm font-semibold">
+                Order Failed
+              </AlertDialogTitle>
+              <AlertDialogDescription className="text-muted-foreground text-sm">
+                {reservationError.errMsg || "Something went wrong"}
+              </AlertDialogDescription>
+            </div>
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => setShowOrderFailed(false)}
+            >
+              Retry
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }
 
 //////////// Schedule Form /////////////
 
 type CheckoutFormScheduleStepProps = {
-  formData: CheckoutFormData
   parkData?: Park
   onChange: (field: keyof CheckoutFormData, value: string) => void
   quantity: number
   setQuantity: (units: number) => void
+  vehicle: VehicleSelectionValue,
+  setVehicle: (vehicle: VehicleSelectionValue) => void
+  setStartTime: (startTime: string) => void
 }
 
 type VehicleSelectionValue =
@@ -350,15 +540,16 @@ type VehicleSelectionValue =
   | null
 
 export function CheckoutFormScheduleStep({ 
-  formData,
   parkData,
   onChange,
   quantity, 
-  setQuantity 
+  setQuantity,
+  vehicle,
+  setVehicle,
+  setStartTime
 }: CheckoutFormScheduleStepProps) {
   const [disableSubtract, setDisableSubtract] = useState(quantity <= (parkData?.minimum_reservation_period || 1))
   const [disableAdd, setDisableAdd] = useState(Boolean(parkData?.maximum_reservation_period && quantity >= parkData?.maximum_reservation_period))
-  const [vehicle, setVehicle] = useState<VehicleSelectionValue>(null)
 
   const updateQuantity = (increment: boolean) => {
     // setItems(currentItems =>
@@ -397,19 +588,21 @@ export function CheckoutFormScheduleStep({
       </Field> */}
 
       <div className='grid gap-4 md:grid-cols-2'>
+        {parkData && (
+          <Field>
+            <FieldLabel htmlFor='schedule-time'>Schedule Time <span className="text-destructive">*</span></FieldLabel>
+            {/* <Input
+              id='schedule-time'
+              placeholder='John'
+              value={formData.firstName}
+              onChange={event => onChange('firstName', event.target.value)}
+              className='h-9'
+            /> */}
+            <ScheduleDatePicker parkData={parkData} setStartTime={setStartTime}/>
+          </Field>
+        )}
         <Field>
-          <FieldLabel htmlFor='schedule-time'>Schedule Time</FieldLabel>
-          {/* <Input
-            id='schedule-time'
-            placeholder='John'
-            value={formData.firstName}
-            onChange={event => onChange('firstName', event.target.value)}
-            className='h-9'
-          /> */}
-          <ScheduleDatePicker/>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor='lastName-pL8w45T'>Duration ({parkData?.unit_type || "Hour"}s)</FieldLabel>
+          <FieldLabel htmlFor='lastName-pL8w45T'>Duration ({parkData?.unit_type || "Hour"}s) <span className="text-destructive">*</span></FieldLabel>
           {/* <Input
             id='lastName-pL8w45T'
             placeholder='Doe'
@@ -453,7 +646,7 @@ export function CheckoutFormScheduleStep({
       </div>
 
       <Field>
-        <FieldLabel htmlFor='phone-rM6n82S'>Vehicle</FieldLabel>
+        <FieldLabel htmlFor='phone-rM6n82S'>Vehicle<span className="text-destructive">*</span></FieldLabel>
         {/* <Input
           id='phone-rM6n82S'
           type='tel'
@@ -468,17 +661,220 @@ export function CheckoutFormScheduleStep({
   )
 }
 
+interface ReservedPeriod {
+  start_time: string; // "YYYY-MM-DD HH:mm"
+  end_time: string;   // "YYYY-MM-DD HH:mm"
+}
+
+interface TimeSlot {
+  available: boolean;
+  time: string; // "HH:mm"
+}
+
+// "YYYY-MM-DD HH:mm" (or with "T") -> minutes since epoch, timezone-agnostic
+function toMinutes(dateTime: string): number {
+  const m = dateTime.trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+  if (!m) throw new Error(`Invalid datetime: "${dateTime}"`);
+  const [, y, mo, d, h, mi] = m.map(Number);
+  return Date.UTC(y, mo - 1, d, h, mi) / 60000;
+}
+
+function nowMinutes(): number {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Lagos",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date());
+
+  const get = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+  return Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute")) / 60000;
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export function ScheduleDatePicker({
+  parkData,
+  setStartTime
+}:{
+  parkData: Park
+  setStartTime: (startTime: string) => void
+}) {
+  const [isLoading, setIsLoading] = useState(false)
+  const id = useId()
+  const today = new Date()
+  const [date, setDate] = useState<Date>(today)
+  const [time, setTime] = useState<string | null>(null)
+  const [currentTimeSlots, setCurrentTimeSlots] = useState<TimeSlot[]>([])
+  const [reservedTimeSlots, setReservedTimeSlots] = useState<ReservedPeriod[]>([])
+
+  // TODO: fetch current reservations based on `date` and set timeslot to available slots. Use callback and effect depending on `date` state
+
+  // Mock time slots data
+  // const timeSlots = [
+  //   { available: false, time: "09:00" },
+  //   { available: false, time: "09:30" },
+  //   { available: true, time: "10:00" },
+  //   { available: true, time: "10:30" },
+  //   { available: true, time: "11:00" },
+  //   { available: true, time: "11:30" },
+  //   { available: false, time: "12:00" },
+  //   { available: true, time: "12:30" },
+  //   { available: true, time: "13:00" },
+  //   { available: true, time: "13:30" },
+  //   { available: true, time: "14:00" },
+  //   { available: false, time: "14:30" },
+  //   { available: false, time: "15:00" },
+  //   { available: true, time: "15:30" },
+  //   { available: true, time: "16:00" },
+  //   { available: true, time: "16:30" },
+  //   { available: true, time: "17:00" },
+  //   { available: true, time: "17:30" },
+  // ]
+
+  useEffect(()=>{
+    getReservedTimeSlots()
+  }, [])
+
+  useEffect(()=>{
+    setAvailableTimeSlots()
+  }, [reservedTimeSlots, date])
+
+  const getReservedTimeSlots = ()=>{
+    request.get(`/v1/parks/reserved-time-slots/${parkData.id}`).then((resp)=>{
+      if(resp){
+        setReservedTimeSlots(resp)
+      }
+      setIsLoading(false)
+    }).catch((err)=>{})
+  }
+
+  const dayStart = parkData.opening_time || "00:00"
+  const dayEnd = parkData.closing_time || "23:59"
+  let slotMinutes = 30
+  if(parkData.unit_type === "hour"){
+    slotMinutes = 60
+  } else if(parkData.unit_type === "day"){
+    slotMinutes = 1440
+  }
+
+  const setAvailableTimeSlots = useCallback(()=>{
+    const dayOpen = toMinutes(`${date.toLocaleDateString('en-CA')} ${dayStart}`);
+    const dayClose = toMinutes(`${date.toLocaleDateString('en-CA')} ${dayEnd}`);
+    const currentTime = nowMinutes()
+
+    const periods = reservedTimeSlots.map((r) => ({
+      start: toMinutes(r.start_time),
+      end: toMinutes(r.end_time),
+    }));
+
+    const slots: TimeSlot[] = [];
+
+    for (let start = dayOpen; start + slotMinutes <= dayClose; start += slotMinutes) {
+      if(start < currentTime){
+        continue
+      }
+      const end = start + slotMinutes;
+
+      // A slot is blocked if it overlaps any reservation.
+      // Strict comparisons mean back-to-back bookings don't conflict.
+      // const isReserved = periods.some((p) => start < p.end && end > p.start);
+      const reservations = periods.filter((p) => start < p.end && end > p.start);
+      let isReserved = false
+      if(reservations.length >= parkData.total_capacity){
+        isReserved = true
+      }
+
+      const offset = start - dayOpen;
+      const total =
+        Number(dayStart.slice(0, 2)) * 60 + Number(dayStart.slice(3, 5)) + offset;
+
+      slots.push({
+        available: !isReserved,
+        time: `${pad(Math.floor(total / 60))}:${pad(total % 60)}`,
+      });
+    }
+    setCurrentTimeSlots(slots)
+  },[date])
+
+  const setReservationTime = (time: string)=>{
+    setTime(time)
+    setStartTime(`${date.toLocaleDateString('en-CA')} ${time}`)
+  }
+
+  return (
+    <Popover>
+      <PopoverTrigger>
+        <Button
+          className="group/pick-date w-full"
+          id={id}
+          variant={"outline"}
+        >
+          <span className={cn("truncate", date && "text-muted-foreground")}>
+            {date ? format(date, "LLL dd, y") : "Pick a date"}
+          </span>
+          <CalendarIcon  aria-hidden="true" className="text-muted-foreground/80 group-hover:text-foreground shrink-0 transition-colors" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-auto p-0">
+        <Card className="p-0">
+          <CardContent className="p-0">
+            <div className="flex max-sm:flex-col">
+              <Calendar
+                disabled={[{ before: today }]}
+                mode="single"
+                onSelect={(newDate) => {
+                  if (newDate) {
+                    setDate(newDate)
+                    setTime(null)
+                  }
+                }}
+                selected={date}
+              />
+              <div className="relative w-full max-sm:h-48 sm:w-40">
+                <div className="absolute inset-0 py-4 max-sm:border-t">
+                  <ScrollArea className="h-full sm:border-s">
+                    <div className="space-y-3">
+                      <div className="flex h-5 shrink-0 items-center px-5">
+                        <p className="text-sm font-medium">
+                          {format(date, "EEEE, d")}
+                        </p>
+                      </div>
+                      <div className="grid gap-1.5 px-5 max-sm:grid-cols-2">
+                        {currentTimeSlots.map(({ time: timeSlot, available }) => (
+                          <Button
+                            className="w-full"
+                            disabled={!available}
+                            key={timeSlot}
+                            onClick={() => setReservationTime(timeSlot)}
+                            size="sm"
+                            variant={time === timeSlot ? "default" : "outline"}
+                          >
+                            {timeSlot}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  </ScrollArea>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 
 type PresetVehicleOption = {
   type: "preset"
-  id: string
+  id?: string
   label: string
   vehicle_model: string
   license_number: string
   vehicle_color: string
   vehicle_type: string
-  searchText: string
+  searchText?: string
 }
 
 type CustomVehicleAction = {
@@ -528,9 +924,21 @@ function VehicleTriggerLabel({
   }
 
   const displayLabel = value.label
+  let colorClass = ""
+  if(value.vehicle_color?.startsWith('#')){
+    colorClass = `bg-[${value.vehicle_color}]`
+  } else if(value.vehicle_color){
+    colorClass = `bg-${value.vehicle_color}-500`
+  }
 
   return (
     <span className="flex min-w-0 items-center gap-2">
+      <span
+        aria-hidden="true"
+        className="size-3 shrink-0 rounded-full"
+        // className={cn("size-3 shrink-0 rounded-full", colorClass)}
+        style={{ backgroundColor: value.vehicle_color }}
+      />
       <span className="truncate">{displayLabel}</span>
     </span>
   )
@@ -553,9 +961,20 @@ function VehicleOptionRow({ option }: { option: VehicleOption }) {
     )
   }
 
+  let colorClass = ""
+  if(option.vehicle_color?.startsWith('#')){
+    colorClass = `bg-[${option.vehicle_color}]`
+  } else if(option.vehicle_color){
+    colorClass = `bg-${option.vehicle_color}-500`
+  }
+
   return (
     <span className="flex w-full min-w-0 items-center justify-between gap-3">
       <span className="flex min-w-0 items-center gap-2">
+        <span
+          aria-hidden="true"
+          className={cn("size-3 shrink-0 rounded-full", colorClass)}
+        />
         <span className="truncate">{option.label}</span>
       </span>
       <span className="text-muted-foreground shrink-0 text-[13px] tabular-nums">
@@ -576,6 +995,14 @@ function getUpcomingMonthEnd(today: Date) {
   return isSameDay(today, monthEnd) ? endOfMonth(addMonths(today, 1)) : monthEnd
 }
 
+type UserVehicle = {
+  id: string,
+  license_number: string,
+  vehicle_model: string,
+  vehicle_color: string,
+  vehicle_type: string,
+}
+
 function VehicleSelectionCombobox({
   value,
   onValueChange,
@@ -588,66 +1015,32 @@ function VehicleSelectionCombobox({
   const [disableSubmit, setDisableSubmit] = useState(true)
   const today = useMemo(() => startOfDay(new Date()), [])
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [ sessionUser, setSessionUser ] = useSessionStorage("session-user", {})
   // const [draftVehicle, setDraftVehicle] = useState<string | undefined>(
   //   value?.license_number
   // )
+  // const [selectedVehicle, setSelectedVehicle] = useState<VehicleOption>(noVehicleOption)
   const vehicleModelRef: RefObject<HTMLInputElement | null>  = useRef(null)
   const licenseNumberRef: RefObject<HTMLInputElement | null>  = useRef(null)
   const vehicleColorRef: RefObject<HTMLInputElement | null>  = useRef(null)
   const vehicleTypeRef: RefObject<HTMLInputElement | null>  = useRef(null)
 
-  const presetOptions: PresetVehicleOption[] = [
-    {
-      type: "preset",
-      id: "tomorrow",
-      label: "Honda Accord",
-      vehicle_model: "Honda Accord",
-      license_number: "ABCD123",
-      searchText: "Tomorrow next day due date",
-      vehicle_type: "Car",
-      vehicle_color: "Blue"
-    },
-    {
-      type: "preset",
-      id: "end-of-week",
-      label: "Hyundai Accent",
-      vehicle_model: "Hyundai Accent",
-      license_number: "ABCD123",
-      searchText: "End of week Sunday week close target",
-      vehicle_type: "Car",
-      vehicle_color: "Blue"
-    },
-    {
-      type: "preset",
-      id: "in-one-week",
-      label: "Toyota Corolla",
-      vehicle_model: "Toyota Corolla",
-      license_number: "ABCD123",
-      searchText: "In one week next week seven days target",
-      vehicle_type: "Car",
-      vehicle_color: "Blue"
-    },
-    {
-      type: "preset",
-      id: "end-of-month",
-      label: "Toyota Camry",
-      vehicle_model: "Toyota Camry",
-      license_number: "ABCD123",
-      searchText: "End of month month close month end target",
-      vehicle_type: "Car",
-      vehicle_color: "Blue"
-    },
-    {
-      type: "preset",
-      id: "in-one-month",
-      label: "Lexus 350",
-      vehicle_model: "Lexus 350",
-      license_number: "ABCD123",
-      searchText: "In one month next month thirty days target",
-      vehicle_type: "Car",
-      vehicle_color: "Blue"
-    },
-  ]
+  const userVehicles = sessionUser.vehicles || []
+  let presetOptions: PresetVehicleOption[] = []
+  if(userVehicles){
+    userVehicles.map((vehicle: UserVehicle)=>{
+      presetOptions.push({
+        type: "preset",
+        id: vehicle.id,
+        label: vehicle.vehicle_model,
+        vehicle_model: vehicle.vehicle_model,
+        license_number: vehicle.license_number,
+        searchText: `${vehicle.vehicle_model} ${vehicle.license_number}`,
+        vehicle_type: vehicle.vehicle_type,
+        vehicle_color: vehicle.vehicle_model
+      })
+    })
+  }
 
   const vehicleOptions: VehicleOption[] = [
     noVehicleOption,
@@ -663,11 +1056,12 @@ function VehicleSelectionCombobox({
     { label: "Truck", value: "Truck" }
   ]
 
-  const activePreset =
-    value?.id? (presetOptions.find((option) => option.id === value.id) ?? null)
-      : !value
-        ? noVehicleOption
-        : null
+  // const activePreset =
+  //   value?.id? (presetOptions.find((option) => option.id === value.id) ?? null)
+  //     : !value
+  //       ? noVehicleOption
+  //       : null
+  const activePreset = value || noVehicleOption
 
   useEffect(() => {
     if (!pickerOpen) {
@@ -716,18 +1110,21 @@ function VehicleSelectionCombobox({
     //   return
     // }
 
-    const vehicleData = {
-      vehicle_model: vehicleModelRef.current?.value,
-      license_number: licenseNumberRef.current?.value,
-      vehicle_color: vehicleColorRef.current?.value,
-      vehicle_type: vehicleTypeRef.current?.value
-    }
-    console.log("vehicleData", vehicleData)
-    // onValueChange({
-    //   type: "custom",
-    //   label: draftVehicle,
-    //   licence: draftVehicle,
-    // })
+    // const vehicleData = {
+    //   vehicle_model: vehicleModelRef.current?.value,
+    //   license_number: licenseNumberRef.current?.value,
+    //   vehicle_color: vehicleColorRef.current?.value,
+    //   vehicle_type: vehicleTypeRef.current?.value
+    // }
+    // console.log("vehicleData", vehicleData)
+    onValueChange({
+      vehicle_model: vehicleModelRef.current?.value || "",
+      license_number: licenseNumberRef.current?.value || "",
+      vehicle_color: vehicleColorRef.current?.value || "",
+      vehicle_type: vehicleTypeRef.current?.value || "",
+      label: vehicleModelRef.current?.value || "",
+      type: "preset"
+    })
     setPickerOpen(false)
   }
 
@@ -737,7 +1134,7 @@ function VehicleSelectionCombobox({
         items={vehicleOptions}
         value={activePreset}
         onValueChange={handleOptionChange}
-        itemToStringValue={(item: VehicleOption) => item.searchText}
+        itemToStringValue={(item: VehicleOption) => item.searchText || ""}
         autoHighlight
       >
         <ComboboxTrigger
@@ -893,7 +1290,7 @@ function VehicleSelectionCombobox({
 /////// Order Summary //////////
 
 type CheckoutFormOrderSummaryProps = {
-  formData: CheckoutFormData
+  formData?: CheckoutFormData
   totalQuantity: number
   parkData: Park
   onPromoCodeChange: (value: string) => void
@@ -1259,19 +1656,31 @@ export function SpinningCounter({ value, decimals = 0, prefix, className, digitC
 /////////// Payment Form //////////
 
 type CheckoutFormPaymentStepProps = {
-  formData: CheckoutFormData
+  formData?: CheckoutFormData
   onChange: (field: keyof CheckoutFormData, value: string | boolean) => void
-  onCardNumberChange: (value: string) => void
-  onExpiryChange: (value: string) => void
 }
 
 export function CheckoutFormPaymentStep({
   formData,
   onChange,
-  onCardNumberChange,
-  onExpiryChange,
 }: CheckoutFormPaymentStepProps) {
-  const [showCvv, setShowCvv] = useState(false)
+  const [walletBalance, setWalletBalance] = useState(0)
+  const [isLoading, setIsLoading] = useState(false)
+  const [ sessionUser, setSessionUser ] = useSessionStorage("session-user", {})
+
+  const getWalletBalance = ()=>{
+    setIsLoading(true)
+    request.get("/v1/wallets").then((resp)=>{
+      setIsLoading(false)
+      if(resp[0]){
+        setWalletBalance(resp[0].available_balance)
+      }
+    }).catch((err)=>{})
+  }
+
+  useEffect(()=>{
+    getWalletBalance()
+  },[])
 
   return (
     <div className='flex flex-col gap-6'>
@@ -1281,7 +1690,11 @@ export function CheckoutFormPaymentStep({
 
           <FieldLabel htmlFor='online-payment'>
             <Field orientation='horizontal' className='rounded-lg border p-4'>
-              <RadioGroupItem value='online' id='online-payment' />
+              <RadioGroupItem 
+                value='online' 
+                id='online-payment' 
+                onChange={(e)=>onChange("payment_method", "online")}
+              />
               <CreditCard className='text-muted-foreground size-5' aria-hidden='true' />
               <span className='flex-1'>Pay Online</span>
             </Field>
@@ -1289,9 +1702,21 @@ export function CheckoutFormPaymentStep({
 
           <FieldLabel htmlFor='wallet-payment'>
             <Field orientation='horizontal' className='rounded-lg border p-4'>
-              <RadioGroupItem value='wallet' id='wallet-payment' />
+              <RadioGroupItem 
+                value='wallet' 
+                id='wallet-payment' 
+                disabled={Boolean(sessionUser.id)}
+                onChange={(e)=>onChange("payment_method", "wallet")}
+              />
               <Wallet className='text-muted-foreground size-5' aria-hidden='true' />
-              <span className='flex-1'>Pay with Wallet</span>
+              <span className='flex-1'>
+                Pay with Wallet
+              </span>
+              {sessionUser.id? (
+                <span className='mx-6 text-destructive'>* requires login</span>
+              ):(
+                <span className='mx-6 text-muted-foreground'>{formatCurrency(walletBalance, "NGN")}</span>
+              )}
             </Field>
           </FieldLabel>
 
@@ -1445,106 +1870,106 @@ export function CheckoutFormParkingSlotStep() {
   );
 }
 
-///////////// Shipping Form ////////////
+// ///////////// Shipping Form ////////////
 
-type CheckoutFormShippingStepProps = {
-  formData: CheckoutFormData
-  onChange: (field: keyof CheckoutFormData, value: string) => void
-}
+// type CheckoutFormShippingStepProps = {
+//   formData: CheckoutFormData
+//   onChange: (field: keyof CheckoutFormData, value: string) => void
+// }
 
-export function CheckoutFormShippingStep({ formData, onChange }: CheckoutFormShippingStepProps) {
-  return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel htmlFor='address-qP4z17X'>Street address</FieldLabel>
-        <Input
-          id='address-qP4z17X'
-          placeholder='123 Main Street'
-          value={formData.address}
-          onChange={event => onChange('address', event.target.value)}
-          className='h-9'
-        />
-      </Field>
+// export function CheckoutFormShippingStep({ formData, onChange }: CheckoutFormShippingStepProps) {
+//   return (
+//     <FieldGroup>
+//       <Field>
+//         <FieldLabel htmlFor='address-qP4z17X'>Street address</FieldLabel>
+//         <Input
+//           id='address-qP4z17X'
+//           placeholder='123 Main Street'
+//           value={formData.address}
+//           onChange={event => onChange('address', event.target.value)}
+//           className='h-9'
+//         />
+//       </Field>
 
-      <div className='grid gap-4 md:grid-cols-2'>
-        <Field>
-          <FieldLabel htmlFor='city-sT5y91B'>City</FieldLabel>
-          <Input
-            id='city-sT5y91B'
-            placeholder='New York'
-            value={formData.city}
-            onChange={event => onChange('city', event.target.value)}
-            className='h-9'
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor='state-wX3k85M'>State</FieldLabel>
-          <Input
-            id='state-wX3k85M'
-            placeholder='NY'
-            value={formData.state}
-            onChange={event => onChange('state', event.target.value)}
-            className='h-9'
-          />
-        </Field>
-      </div>
+//       <div className='grid gap-4 md:grid-cols-2'>
+//         <Field>
+//           <FieldLabel htmlFor='city-sT5y91B'>City</FieldLabel>
+//           <Input
+//             id='city-sT5y91B'
+//             placeholder='New York'
+//             value={formData.city}
+//             onChange={event => onChange('city', event.target.value)}
+//             className='h-9'
+//           />
+//         </Field>
+//         <Field>
+//           <FieldLabel htmlFor='state-wX3k85M'>State</FieldLabel>
+//           <Input
+//             id='state-wX3k85M'
+//             placeholder='NY'
+//             value={formData.state}
+//             onChange={event => onChange('state', event.target.value)}
+//             className='h-9'
+//           />
+//         </Field>
+//       </div>
 
-      <div className='grid gap-4 md:grid-cols-2'>
-        <Field>
-          <FieldLabel htmlFor='zipCode-vZ9q46N'>ZIP code</FieldLabel>
-          <Input
-            id='zipCode-vZ9q46N'
-            placeholder='10001'
-            value={formData.zipCode}
-            onChange={event => onChange('zipCode', event.target.value)}
-            className='h-9'
-          />
-        </Field>
-        <CheckoutFormCountryField
-          id='country-bH7l52P'
-          value={formData.country}
-          onValueChange={value => onChange('country', value)}
-        />
-      </div>
-    </FieldGroup>
-  )
-}
+//       <div className='grid gap-4 md:grid-cols-2'>
+//         <Field>
+//           <FieldLabel htmlFor='zipCode-vZ9q46N'>ZIP code</FieldLabel>
+//           <Input
+//             id='zipCode-vZ9q46N'
+//             placeholder='10001'
+//             value={formData.zipCode}
+//             onChange={event => onChange('zipCode', event.target.value)}
+//             className='h-9'
+//           />
+//         </Field>
+//         <CheckoutFormCountryField
+//           id='country-bH7l52P'
+//           value={formData.country}
+//           onValueChange={value => onChange('country', value)}
+//         />
+//       </div>
+//     </FieldGroup>
+//   )
+// }
 
-type CheckoutFormCountryFieldProps = {
-  id: string
-  value: string
-  onValueChange: (value: string) => void
-}
+// type CheckoutFormCountryFieldProps = {
+//   id: string
+//   value: string
+//   onValueChange: (value: string) => void
+// }
 
-export const countryOptions = [
-  { value: 'US', label: 'United States' },
-  { value: 'CA', label: 'Canada' },
-  { value: 'UK', label: 'United Kingdom' },
-  { value: 'AU', label: 'Australia' },
-] as const
+// export const countryOptions = [
+//   { value: 'US', label: 'United States' },
+//   { value: 'CA', label: 'Canada' },
+//   { value: 'UK', label: 'United Kingdom' },
+//   { value: 'AU', label: 'Australia' },
+// ] as const
 
-export const countryLabels: Record<string, string> = Object.fromEntries(
-  countryOptions.map(country => [country.value, country.label]),
-)
+// export const countryLabels: Record<string, string> = Object.fromEntries(
+//   countryOptions.map(country => [country.value, country.label]),
+// )
 
-export function CheckoutFormCountryField({ id, value, onValueChange }: CheckoutFormCountryFieldProps) {
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>Country</FieldLabel>
-      <Select value={value} onValueChange={next => next && onValueChange(next)}>
-        <SelectTrigger id={id} className='!h-9 w-full'>
-          <SelectValue>{(selected: string) => countryLabels[selected] ?? selected}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            {countryOptions.map(country => (
-              <SelectItem key={country.value} value={country.value}>
-                {country.label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-    </Field>
-  )
-}
+// export function CheckoutFormCountryField({ id, value, onValueChange }: CheckoutFormCountryFieldProps) {
+//   return (
+//     <Field>
+//       <FieldLabel htmlFor={id}>Country</FieldLabel>
+//       <Select value={value} onValueChange={next => next && onValueChange(next)}>
+//         <SelectTrigger id={id} className='!h-9 w-full'>
+//           <SelectValue>{(selected: string) => countryLabels[selected] ?? selected}</SelectValue>
+//         </SelectTrigger>
+//         <SelectContent>
+//           <SelectGroup>
+//             {countryOptions.map(country => (
+//               <SelectItem key={country.value} value={country.value}>
+//                 {country.label}
+//               </SelectItem>
+//             ))}
+//           </SelectGroup>
+//         </SelectContent>
+//       </Select>
+//     </Field>
+//   )
+// }

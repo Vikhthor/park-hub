@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useState, useCallback, useEffect, type ReactNode } from "react"
 import { Badge } from "@/components/reui/badge"
 import {
   Avatar,
@@ -19,8 +19,19 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { Progress } from "@/components/ui/progress"
-import { FolderIcon, CalendarIcon, CalendarRangeIcon } from 'lucide-react'
-
+import { 
+  FolderIcon, 
+  CalendarIcon, 
+  CalendarRangeIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon
+} from 'lucide-react'
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+} from "@/components/ui/pagination"
 import { Filters } from "@/components/reui/filters/filters"
 import {
   formatFilterDate,
@@ -41,8 +52,30 @@ import type {
 } from "@/components/reui/filters/filters-types"
 import { Calendar } from "@/components/ui/calendar"
 import { Input } from "@/components/ui/input"
+import request from "@/lib/requests"
+import { useSessionStorage } from "@/hooks/use-storage"
+import { useAuth } from "@/components/auth-provider"
+
+interface Reservation {
+  id: string
+  access_code: string
+  start_time: string
+  end_time: string
+  vehicle: {
+    license_number: string,
+    vehicle_model: string,
+    vehicle_color: string,
+    vehicle_type: string
+  }
+}
 
 export function Reservations() {
+  const [isLoading, setIsLoading] = useState(false)
+  const {currentReservation, setCurrentReservation} = useAuth()
+  const [ sessionUser, setSessionUser ] = useSessionStorage("session-user", {})
+  const [reservationData, setReservationData] = useState<Reservation[]>([])
+  const [pageIndex, setPageIndex] = useState(0)
+
   const reservations = [
     {
         id: "1",
@@ -71,6 +104,28 @@ export function Reservations() {
         status: "Pending", // Pending, Reserved, Checked In, Checked Out, Expired
     }
   ]
+  const loadData = useCallback(() => {
+    setIsLoading(true)
+    if(!sessionUser.id){
+      currentReservation && setReservationData([currentReservation])
+      return
+    }
+    const params = {
+      limit: 100, //pagination.pageSize,
+      page: pageIndex + 1,
+    }
+    request.get('/v1/reservations', params).then((resp)=>{
+      setIsLoading(false)
+      if(resp?.length){
+        setReservationData(resp)
+      }
+    }).catch((err)=>{})
+  }, []);
+
+  useEffect(()=>{
+    loadData()
+  }, [])
+
   return (
     <div className="flex flex-col gap-3 max-w-7xl mx-auto">
       <div className="items-end">
@@ -130,6 +185,36 @@ export function Reservations() {
             </ItemFooter>
         </Item>
       </div>
+      <Pagination className="w-full max-w-xs">
+        <PaginationContent className="w-full justify-between">
+          <PaginationItem>
+            <PaginationLink 
+              size="default" 
+              className="gap-2"
+              onClick={()=>{
+                if(pageIndex > 0){
+                  setPageIndex((prev)=>prev - 1)
+                }
+              }}
+            >
+              <ArrowLeftIcon  className="size-4" />
+              Previous
+            </PaginationLink>
+          </PaginationItem>
+          <PaginationItem>
+            <PaginationLink 
+            size="default" 
+            className="gap-2"
+            onClick={()=>{
+              setPageIndex((prev)=>prev + 1)
+            }}
+          >
+              Next
+              <ArrowRightIcon  className="size-4" />
+            </PaginationLink>
+          </PaginationItem>
+        </PaginationContent>
+      </Pagination>
     </div>
   )
 }

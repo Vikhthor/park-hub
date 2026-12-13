@@ -15,14 +15,23 @@ import { useSessionStorage } from "@/hooks/use-storage"
 // const TOKEN_KEY = "token";
 interface Reservation {
   id: string
+  access_code: string
+  start_time: string
+  end_time: string
+  vehicle: {
+    license_number: string,
+    vehicle_model: string,
+    vehicle_color: string,
+    vehicle_type: string
+  }
 }
 
 interface AuthContextValue {
   showLoginDialog: boolean;
   setShowLoginDialog: (value: boolean) => void;
   isAuthenticated: boolean;
-  currentReservation?: Reservation | undefined;
-  setCurrentReservation?: (reservation: Reservation | undefined) => void 
+  currentReservation: Reservation | undefined;
+  setCurrentReservation: (reservation: Reservation | undefined) => void 
   logout: () => void;
 }
 
