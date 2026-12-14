@@ -4,7 +4,7 @@ import { useEffect } from "react"
 import { ParkMap } from "./parks/map-view"
 import { ParkList } from "./parks/list-view"
 import Navbar from "@/components/navbar"
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 
 export default function Page() {
   const router = useRouter();

@@ -108,7 +108,6 @@ import request from "@/lib/requests"
 import { useSessionStorage } from "@/hooks/use-storage"
 import { useAuth } from "@/components/auth-provider"
 import { formatCurrency } from '@/lib/country-util'
-import PaystackPop from "@paystack/inline-js";
 
 export interface CheckoutFormData {
   // email: string
@@ -273,7 +272,8 @@ export default function CheckoutForm() {
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
-  const handleCheckout = ()=>{
+  const handleCheckout = async ()=>{
+    const { default: PaystackPop } = await import("@paystack/inline-js");
     const popup = new PaystackPop();
     // See https://paystack.com/docs/developer-tools/inlinejs/#transaction-request
     if(!parkData){

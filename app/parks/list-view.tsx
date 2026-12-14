@@ -33,7 +33,7 @@ import { IconTile } from "@/components/reui/icon-tile"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { RouteIcon } from 'lucide-react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 
 type Review = {
   rating: number
