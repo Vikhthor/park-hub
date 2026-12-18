@@ -149,10 +149,11 @@ export function ParkList({
                     const supportVehicles: string[] = JSON.parse(park.supported_vehicle_types)
                     return (
                         <Item 
-                            variant="outline" 
-                            // onClick={()=>{openPark()}} 
-                            render={<a href={`/park/${park.id}`} />}
-                            className="my-2"
+                          key={park.id}
+                          variant="outline" 
+                          // onClick={()=>{openPark()}} 
+                          render={<a href={`/park/${park.id}`} />}
+                          className="my-2"
                         >
                             <ItemHeader>
                             <div className="flex items-center gap-2">

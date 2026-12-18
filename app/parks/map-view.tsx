@@ -1,8 +1,8 @@
 "use client"
 
-import { useCallback } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { 
-  OsrmRouteMap, 
+  ReservationRouteMap, 
   RouteMap, 
   RouteProgressMap,
   ParksMap
@@ -10,11 +10,7 @@ import {
 import { useAuth } from "@/components/auth-provider"
 import { useWatchLocation } from "@/hooks/use-location"
 import { getFileURL } from "@/hooks/use-file-upload"
-
-type Review = {
-  rating: number
-  comment: string
-}
+import { Park, Reservation, Review } from "@/lib/types"
 
 interface IData {
   id: string
@@ -54,10 +50,6 @@ interface IData {
     file_name: string
   }[]
   reviews: Review[]
-}
-
-interface Reservation {
-  id: string
 }
 
 type Location = {
@@ -129,39 +121,56 @@ export function ParkMap({
   currentGeolocation?: Location
   currentReservation?: Reservation
 }) {
+  const [userLocation, setUserLocation] = useState<Location>(currentGeolocation || {
+    latitude: 0,
+    longitude: 0
+  })
+  const [centerLocation, setCenterLocation] = useState<Location>(currentGeolocation || {
+    latitude: 0,
+    longitude: 0
+  })
   const currentLocation = useWatchLocation(currentReservation? true: false)
 
   const getUserLocation = useCallback(()=>{
-    let userLocation = currentGeolocation
-    if(!userLocation){
+    if(!userLocation.latitude || currentLocation.coordinates?.latitude){
       if(currentLocation.coordinates){
-        userLocation = {
+        setUserLocation({
           latitude: currentLocation.coordinates?.latitude,
           longitude: currentLocation.coordinates?.longitude
-        }
+        })
+        setCenterLocation({
+          latitude: currentLocation.coordinates?.latitude,
+          longitude: currentLocation.coordinates?.longitude
+        })
+      }
+      else if(currentGeolocation){
+        setUserLocation(currentGeolocation)
+        setCenterLocation(currentGeolocation)
       }
       else if(parks[0]){
-        userLocation = {
+        setCenterLocation({
           latitude: parks[0].latitude,
           longitude: parks[0].longitude
-        }
-      }
-      else {
-        userLocation = {
-          latitude: 0,
-          longitude: 0
-        }
+        })
       }
     }
     return userLocation
-  },[])
-  const parkPoints = generateMapPoints(parks, getUserLocation())
+  },[parks, currentGeolocation])
+
+  useEffect(()=>{
+    getUserLocation()
+  }, [parks, currentGeolocation])
+
+  const parkPoints = generateMapPoints(parks, userLocation)
   return (
     <div className="flex w-full min-h-[300px] flex-col gap-3">
        {currentReservation? (
-        <RouteProgressMap/>
+        <ReservationRouteMap 
+          currentPosition={userLocation}
+          park={currentReservation.park}
+        />
        ):(
-        <ParksMap parkPoints={parkPoints} mapCenter={getUserLocation()}/>
+        <ParksMap parkPoints={parkPoints} mapCenter={centerLocation} userPoint={userLocation}/>
        )}
     </div>
   )

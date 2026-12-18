@@ -13,10 +13,18 @@ import {
     DropdownMenuSeparator
 } from "@/components/ui/dropdown-menu";
 import { NavigationMenu, NavigationMenuItem, NavigationMenuLink, NavigationMenuList } from "@/components/ui/navigation-menu";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { 
     ArrowUpRight, 
     TextAlignJustify, 
     BellRing, 
+    BellOffIcon,
     Globe,
     Headset,
     LucideIcon,
@@ -27,8 +35,12 @@ import {
     Bookmark,
     LogOut,
     ReceiptText,
+    Wallet,
     Settings,
     User,
+    LogInIcon,
+    SquareLetterPIcon,
+    RotateCcwClockIcon
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -42,53 +54,35 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { motion } from "motion/react";
 import { ThemeProvider, useTheme } from "next-themes"
+import { useAuth } from "@/components/auth-provider";
+import { useSessionStorage } from "@/hooks/use-storage"
+// const [ sessionUser, setSessionUser ] = useSessionStorage("session-user", {})
 
 export type NavigationSection = {
   title: string;
   href: string;
+  icon: LucideIcon;
 };
 
 const navigationData: NavigationSection[] = [
   {
     title: "Parks",
     href: "/parks",
+    icon: SquareLetterPIcon
   },
   {
     title: "Reservations",
     href: "/reservations",
-  },
-//   {
-//     title: "Work",
-//     href: "#",
-//   },
-//   {
-//     title: "Team",
-//     href: "#",
-//   },
-//   {
-//     title: "Pricing",
-//     href: "#",
-//   },
-//   {
-//     title: "Awards",
-//     href: "#",
-//   },
+    icon: RotateCcwClockIcon
+  }
 ];
-
-const CollaborateButton = ({ className }: { className?: string }) => (
-  <Button className={cn("relative text-sm font-medium rounded-full h-10 p-1 ps-4 pe-12 group transition-all duration-500 hover:ps-12 hover:pe-4 w-fit overflow-hidden hover:bg-primary/80", className)}>
-    <span className="relative z-10 transition-all duration-500 hover:cursor-pointer">
-      Let's Collaborate
-    </span>
-    <div className="absolute right-1 w-8 h-8 bg-background text-foreground rounded-full flex items-center justify-center transition-all duration-500 group-hover:right-[calc(100%-36px)] group-hover:rotate-45">
-      <ArrowUpRight size={16} />
-    </div>
-  </Button>
-);
 
 const Navbar = () => {
   const [sticky, setSticky] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const { setShowLoginDialog, sessionUser } = useAuth()
+  const { resolvedTheme, setTheme } = useTheme()
+
   const handleScroll = useCallback(() => {
     setSticky(window.scrollY >= 50);
   }, []);
@@ -108,7 +102,7 @@ const Navbar = () => {
   }, [handleScroll, handleResize]);
 
   return (
-    <div className="shrink-0">
+    <div className="bg-background/95 sticky top-0 z-40 shrink-0">
       <header className="bg-background">
         <div className="max-w-7xl mx-auto w-full px-4 py-4 sm:px-6">
           <nav
@@ -160,22 +154,34 @@ const Navbar = () => {
                   </div>
                 }
               />
-              <ProfileDropdown
-                trigger={
-                  <div
-                    id="profile-dropdown-trigger"
-                    className="rounded-full cursor-pointer"
-                  >
-                    <Avatar className="size-7 rounded-full">
-                      <AvatarImage src="https://images.shadcnspace.com/assets/profiles/user-11.jpg" />
-                      <AvatarFallback>NJ</AvatarFallback>
-                    </Avatar>
-                  </div>
-                }
-              />
+              {sessionUser.id? (
+                <ProfileDropdown
+                  trigger={
+                    <div
+                      id="profile-dropdown-trigger"
+                      className="rounded-full cursor-pointer"
+                    >
+                      <Avatar className="size-6 rounded-full">
+                        <AvatarImage src={sessionUser.image} />
+                        <AvatarFallback>
+                          {(sessionUser.full_name as string)
+                          .split(" ")
+                          .map((n) => n[0])
+                          .join("")}
+                        </AvatarFallback>
+                      </Avatar>
+                    </div>
+                  }
+                />
+              ):(
+                <Button variant="ghost" onClick={()=>setShowLoginDialog(true)}>
+                  <LogInIcon className="size-5" />
+                  <span className="w-full cursor-pointer text-sm font-medium">Login</span>
+                </Button>
+              )}
             </div>
 
-            <div className="lg:hidden">
+            <div className="md:hidden">
               <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
                 <DropdownMenuTrigger className="rounded-full bg-background border border-border p-2 outline-none flex items-center justify-center cursor-pointer transition-colors">
                   <TextAlignJustify size={20} />
@@ -184,13 +190,81 @@ const Navbar = () => {
 
                 <DropdownMenuContent
                   align="end"
-                  className="w-56 mt-2"
+                  className="w-56 mt-2 gap-6"
                 >
-                  {navigationData.map((item) => (
-                    <DropdownMenuItem key={item.title}>
-                      <a href={item.href} className="w-full cursor-pointer text-sm font-medium">{item.title}</a>
+                  {navigationData.map((item) => {
+                    const Icon = item.icon
+                    return (
+                      <DropdownMenuItem key={item.title}>
+                        <Icon className="size-6"/>
+                        <a href={item.href} className="w-full cursor-pointer text-sm font-medium">{item.title}</a>
+                      </DropdownMenuItem>
+                    )
+                  })}
+                  <DropdownMenuSeparator/>
+                  {sessionUser.id? (
+                    <ProfileDropdown
+                      key="user-profile"
+                      trigger={
+                        <div
+                          id="profile-dropdown-trigger"
+                          className="flex rounded-full cursor-pointer gap-2 mx-2"
+                        >
+                          <Avatar className="size-6 rounded-full">
+                            <AvatarImage src={sessionUser.image} />
+                            <AvatarFallback>
+                              {(sessionUser.full_name as string)
+                              .split(" ")
+                              .map((n) => n[0])
+                              .join("")}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="w-full cursor-pointer text-sm font-medium">Account</span>
+                        </div>
+                      }
+                    />
+                  ): (
+                    <DropdownMenuItem key="login-action" render={<Button variant="ghost" onClick={()=>setShowLoginDialog(true)}/>}>
+                      <LogInIcon className="size-5" />
+                      <span className="w-full cursor-pointer text-sm font-medium">Login</span>
                     </DropdownMenuItem>
-                  ))}
+                  )}
+                  
+                  {/* <DropdownMenuItem key="theme-toggle"> */}
+                  <div key="user-language">
+                    <LanguageDropdown
+                      trigger={
+                        <div
+                          id="language-dropdown-trigger"
+                          className="flex rounded-full cursor-pointer gap-2 mx-2"
+                        >
+                          <Globe className="size-6" />
+                          <span className="w-full cursor-pointer text-sm font-medium">Language</span>
+                        </div>
+                      }
+                    />
+                  </div>
+                  {/* </DropdownMenuItem> */}
+
+                  <DropdownMenuItem key="theme-toggle">
+                    <ThemeToggle trigger={
+                      <span className="w-full cursor-pointer text-sm font-medium">{resolvedTheme === "light"? "Dark Mode": "Light Mode"}</span>
+                    }/>
+                  </DropdownMenuItem>
+
+                  {/* <DropdownMenuItem> */}
+                    <NotificationDropdown
+                      key="user-notification"
+                      defaultOpen={false}
+                      align="center"
+                      trigger={
+                        <div className="flex rounded-full cursor-pointer gap-2 mx-2 hover:bg-accent relative before:absolute before:bottom-0 before:left-3 before:z-10 before:w-2 before:h-2 before:rounded-full before:bg-red-500 before:top-1">
+                          <BellRing className="size-6" />
+                          <span className="w-full cursor-pointer text-sm font-medium">Notifications</span>
+                        </div>
+                      }
+                    />
+                  {/* </DropdownMenuItem> */}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -335,8 +409,10 @@ const NotificationDropdown = ({
   defaultOpen,
   align = "end",
 }: NotificationProps) => {
+  const [notifications, setNotifications] = useState<MenuItem[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
+
   return (
-    <div className="flex items-center justify-center">
       <DropdownMenu defaultOpen={defaultOpen}>
         <DropdownMenuTrigger>{trigger}</DropdownMenuTrigger>
 
@@ -350,46 +426,66 @@ const NotificationDropdown = ({
               <p className="text-base font-medium text-popover-foreground">
                 Notifications
               </p>
-              <Badge className="h-5 font-normal leading-0">5 New</Badge>
+              {Boolean(unreadCount) && (
+                <Badge className="h-5 font-normal leading-0">{unreadCount} New</Badge>
+              )}
             </DropdownMenuLabel>
 
             {/* Notifications */}
-            {NOTIFICATION_ITEMS.map(
-              ({ bgColor, textColor, icon: Icon, title, desc, time }) => (
-                <DropdownMenuItem
-                  key={title}
-                  className={
-                    "mx-1.5 my-1 p-2 flex items-center justify-between cursor-pointer"
-                  }
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={cn("p-2.5 rounded-xl", bgColor)}>
-                      <Icon size={20} className={cn("size-5", textColor)} />
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium text-popover-foreground">
-                        {title}
-                      </p>
-                      <p className="max-w-52 truncate text-sm text-muted-foreground">
-                        {desc}
-                      </p>
-                    </div>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{time}</p>
-                </DropdownMenuItem>
-              ),
-            )}
+            {notifications.length? (
+              <>
+                {notifications.map(
+                  ({ bgColor, textColor, icon: Icon, title, desc, time }) => (
+                    <DropdownMenuItem
+                      key={title}
+                      className={
+                        "mx-1.5 my-1 p-2 flex items-center justify-between cursor-pointer"
+                      }
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className={cn("p-2.5 rounded-xl", bgColor)}>
+                          <Icon size={20} className={cn("size-5", textColor)} />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-popover-foreground">
+                            {title}
+                          </p>
+                          <p className="max-w-52 truncate text-sm text-muted-foreground">
+                            {desc}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{time}</p>
+                    </DropdownMenuItem>
+                  ),
+                )}
 
-            {/* button */}
-            <div className="mx-1.5 my-1 p-2">
-              <Button className="rounded-xl w-full cursor-pointer hover:bg-primary/80">
-                See All Notifications
-              </Button>
-            </div>
+                {/* button */}
+                <div className="mx-1.5 my-1 p-2">
+                  <Button className="rounded-xl w-full cursor-pointer hover:bg-primary/80">
+                    See All Notifications
+                  </Button>
+                </div>
+              </>
+            ): (
+              <div className="flex items-center justify-center">
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <BellOffIcon />
+                    </EmptyMedia>
+                    <EmptyTitle>No notifications</EmptyTitle>
+                    <EmptyDescription>
+                      When you get notifications, they&apos;ll show up here.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              </div>
+            )}
+            
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
   );
 };
 
@@ -408,9 +504,9 @@ type ProfileMenuItem = {
 };
 
 const PROFILE_ITEMS: ProfileMenuItem[] = [
-  { label: "My Profile", icon: User },
-  { label: "My Subscription", icon: Bookmark },
-  { label: "My Invoice", icon: ReceiptText },
+  { label: "Profile", icon: User },
+  { label: "Subscription", icon: Bookmark },
+  { label: "Wallet", icon: Wallet },
 ];
 
 const SETTINGS_ITEMS: ProfileMenuItem[] = [
@@ -426,6 +522,16 @@ const LOGOUT_ITEM: ProfileMenuItem = {
 const itemClass = "px-4 py-2.5 text-base cursor-pointer gap-3";
 
 const ProfileDropdown = ({ trigger, defaultOpen, align = "end" }: ProfileProps) => {
+  const [ authToken, setAuthToken, removeAuthToken ] = useSessionStorage("auth-token", "")
+  // const [ sessionUser, setSessionUser] = useSessionStorage("session-user", {})
+  const { sessionUser, setSessionUser } = useAuth()
+
+  const handleLogout = ()=>{
+    removeAuthToken()
+    setSessionUser({})
+    window.location.reload();
+  }
+
   return (
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger>{trigger}</DropdownMenuTrigger>
@@ -437,20 +543,25 @@ const ProfileDropdown = ({ trigger, defaultOpen, align = "end" }: ProfileProps) 
             <div className="relative">
               <Avatar className="size-10">
                 <AvatarImage
-                  src="https://images.shadcnspace.com/assets/profiles/user-11.jpg"
-                  alt="David McMichael"
+                  src={sessionUser.image}
+                  alt={sessionUser.full_name}
                 />
-                <AvatarFallback>DM</AvatarFallback>
+                <AvatarFallback>
+                  {(sessionUser.full_name as string)
+                    .split(" ")
+                    .map((n) => n[0])
+                    .join("")}
+                </AvatarFallback>
               </Avatar>
               <span className="ring-card absolute right-0 bottom-0 size-2 rounded-full bg-green-600 ring-2" />
             </div>
 
             <div className="flex flex-col">
               <span className="text-foreground text-lg font-semibold">
-                David McMichael
+                {sessionUser.full_name}
               </span>
               <span className="text-muted-foreground text-sm">
-                david.mcmichael@example.com
+                {sessionUser.email}
               </span>
             </div>
           </DropdownMenuLabel>
@@ -480,7 +591,7 @@ const ProfileDropdown = ({ trigger, defaultOpen, align = "end" }: ProfileProps) 
           <DropdownMenuSeparator />
 
           {/* Logout */}
-          <DropdownMenuItem variant="destructive" className={itemClass}>
+          <DropdownMenuItem variant="destructive" className={itemClass} onClick={handleLogout}>
             <LOGOUT_ITEM.icon size={20} />
             <span>{LOGOUT_ITEM.label}</span>
           </DropdownMenuItem>
@@ -492,7 +603,7 @@ const ProfileDropdown = ({ trigger, defaultOpen, align = "end" }: ProfileProps) 
 
 ///////////// Theme Toggle ///////////
 
-const ThemeToggle = () => {
+const ThemeToggle = ({trigger}: {trigger?: ReactElement}) => {
   const { resolvedTheme, setTheme } = useTheme()
   const [isDark, setIsDark] = useState(resolvedTheme === "dark");
 
@@ -513,6 +624,7 @@ const ThemeToggle = () => {
       onClick={()=>switchTheme()}
       aria-label="Toggle theme animate"
       type="button"
+      className="flex gap-2"
     >
       <motion.svg
         xmlns="http://www.w3.org/2000/svg"
@@ -573,6 +685,9 @@ const ThemeToggle = () => {
           <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
         </motion.g>
       </motion.svg>
+      {trigger && (
+        <span>{trigger}</span>
+      )}
     </button>
   );
 };

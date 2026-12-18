@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useId } from "react";
+import { useEffect, useState, useId, useRef, useMemo } from "react";
 import { cn } from "@/lib/utils";
 
 import {
@@ -16,11 +16,14 @@ import {
   MarkerLabel,
   RouteMarker,
   RouteProgress,
+  type MapRef 
 } from "@/components/ui/map";
 import { Badge } from "./reui/badge";
-import type { MapMouseEvent, MapGeoJSONFeature } from "maplibre-gl";
+import type { MapMouseEvent, MapGeoJSONFeature, LngLatLike } from "maplibre-gl";
 import { Car, SquareLetterPIcon } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
+import { getFileURL } from "@/hooks/use-file-upload"
+import { Park } from "@/lib/types"
 
 const stops = [
   { name: "City Hall", lng: -74.006, lat: 40.7128 },
@@ -604,7 +607,168 @@ export function MapOverlayExample() {
   );
 }
 
-///////////////////////
+////////////////// Dot map
+
+// import { useWorldData, type WorldData } from "@/lib/use-world-data";
+
+// export function DotMapExample() {
+//   const world = useWorldData();
+//   const land = useMemo(
+//     () =>
+//       world && {
+//         ...world,
+//         features: world.features.filter(
+//           (feature) => feature.properties.NAME_LONG !== "Antarctica",
+//         ),
+//       },
+//     [world],
+//   );
+
+//   return (
+//     <div className="h-[min(420px,60vw)] w-full">
+//       <Map
+//         blank
+//         bounds={[
+//           [-170, -57],
+//           [180, 78],
+//         ]}
+//         interactive={false}
+//       >
+//         {land && <MapDots data={land} />}
+//       </Map>
+//     </div>
+//   );
+// }
+
+// /////////////////// Dot map (Country Highlight)
+
+// const colors = {
+//   light: { highlight: "#171717", base: "#b5b5b5" },
+//   dark: { highlight: "#d4d4d4", base: "#363636" },
+// };
+
+// export function DotMapHighlightExample() {
+//   const world = useWorldData();
+//   const land = useMemo(
+//     () =>
+//       world && {
+//         ...world,
+//         features: world.features.filter(
+//           (feature) => feature.properties.NAME_LONG !== "Antarctica",
+//         ),
+//       },
+//     [world],
+//   );
+
+//   return (
+//     <div className="h-[min(420px,60vw)] w-full">
+//       <Map
+//         blank
+//         bounds={[
+//           [-170, -57],
+//           [180, 78],
+//         ]}
+//         interactive={false}
+//       >
+//         {land && <HighlightedDots data={land} />}
+//       </Map>
+//     </div>
+//   );
+// }
+
+// function HighlightedDots({ data }: { data: WorldData }) {
+//   const { resolvedTheme } = useMap();
+//   const { highlight, base } = colors[resolvedTheme];
+
+//   return (
+//     <MapDots
+//       data={data}
+//       paint={{
+//         "fill-color": [
+//           "match",
+//           ["get", "ISO_A2_EH"],
+//           ["US", "BR", "IN", "AU", "GB", "FR"],
+//           highlight,
+//           base,
+//         ],
+//       }}
+//     />
+//   );
+// }
+
+// ////////////////// Dot map (Globe)
+
+// "use client";
+
+// import {
+//   MapArc,
+// } from "@/components/ui/map";
+
+// const cities = {
+//   london: { name: "London", lng: -0.1276, lat: 51.5074 },
+//   newYork: { name: "New York", lng: -74.006, lat: 40.7128 },
+//   dakar: { name: "Dakar", lng: -17.4677, lat: 14.7167 },
+//   nairobi: { name: "Nairobi", lng: 36.8219, lat: -1.2921 },
+//   dubai: { name: "Dubai", lng: 55.2708, lat: 25.2048 },
+// };
+
+// const routes = [
+//   [cities.newYork, cities.london],
+//   [cities.dakar, cities.london],
+//   [cities.london, cities.nairobi],
+//   [cities.london, cities.dubai],
+// ];
+
+// const arcs = routes.map(([from, to]) => ({
+//   id: `${from.name}-${to.name}`,
+//   from: [from.lng, from.lat] as [number, number],
+//   to: [to.lng, to.lat] as [number, number],
+// }));
+
+// export function DotMapGlobeExample() {
+//   const world = useWorldData();
+
+//   return (
+//     <div className="h-[420px] w-full">
+//       <Map
+//         blank
+//         projection={{ type: "globe" }}
+//         center={[2, 26]}
+//         zoom={1.25}
+//         scrollZoom={false}
+//         doubleClickZoom={false}
+//         touchZoomRotate={false}
+//         boxZoom={false}
+//       >
+//         {world && (
+//           <>
+//             <MapDots data={world} spacing={2} size={0.5} />
+//             <MapArc
+//               data={arcs}
+//               curvature={0.3}
+//               paint={{ "line-color": "#3b82f6", "line-opacity": 1 }}
+//               interactive={false}
+//             />
+//           </>
+//         )}
+//         {Object.values(cities).map((city) => (
+//           <MapMarker key={city.name} longitude={city.lng} latitude={city.lat}>
+//             <MarkerContent>
+//               <div className="size-2.5 rounded-full border-2 border-white bg-blue-500" />
+//               <MarkerLabel position={city === cities.london ? "top" : "bottom"}>
+//                 {city.name}
+//               </MarkerLabel>
+//             </MarkerContent>
+//           </MapMarker>
+//         ))}
+//       </Map>
+//     </div>
+//   );
+// }
+
+
+///////////////////////////
+
 
 interface SelectedPark {
   id: number;
@@ -761,6 +925,15 @@ function ParkMarkersLayer({
               <span>{selectedPoint.hours}</span>
             </div>
             <div className="flex gap-2 pt-1">
+              <Button 
+                size="sm" 
+                className="flex-1 bg-[#fcad03] hover:bg-[#a88420]"
+                render={<a href={`/park/${selectedPoint.id}`} />}
+              >
+                View
+              </Button>
+            </div>
+            <div className="flex gap-2 pt-1">
               <Button size="sm" className="flex-1">
                 <Navigation className="size-3.5" />
                 Directions
@@ -779,12 +952,19 @@ function ParkMarkersLayer({
 
 export function ParksMap({
   parkPoints,
-  mapCenter
+  mapCenter,
+  userPoint
 }:{
   parkPoints: GeoJSON.FeatureCollection
   mapCenter: {latitude: number; longitude: number;}
+  userPoint: {latitude: number; longitude: number;}
 }) {
-  console.log('mapCenter',mapCenter)
+  const mapRef = useRef<MapRef>(null);
+
+  useEffect(()=>{
+    mapRef.current?.flyTo({ center: [mapCenter.longitude, mapCenter.latitude], zoom: 14.2 });
+  }, [mapCenter])
+
   return (
     <div className="h-full w-full">
       {/* <Map center={[-73.98, 40.74]} zoom={11}>
@@ -847,12 +1027,12 @@ export function ParksMap({
           </MapMarker>
         ))}
       </Map> */}
-      <Map center={[mapCenter.longitude, mapCenter.latitude]} zoom={14.2} attributionControl={false}>
+      <Map ref={mapRef} center={[mapCenter.longitude, mapCenter.latitude]} zoom={14.2} attributionControl={false}>
         <ParkMarkersLayer parkPoints={parkPoints} />
-        {(mapCenter.latitude && mapCenter.longitude) && (
+        {(userPoint.latitude && userPoint.longitude) && (
           <MapMarker
-            longitude={mapCenter.longitude}
-            latitude={mapCenter.latitude}
+            longitude={userPoint.longitude}
+            latitude={userPoint.latitude}
           >
             <MarkerContent>
               <div className="ring-background grid shadow-md ring-2 size-6 place-items-center rounded-full bg-emerald-500 before:absolute before:inset-0 before:animate-ping before:rounded-full before:bg-emerald-400 before:opacity-75 before:duration-1500 after:absolute after:inset-0 after:animate-ping after:rounded-full after:bg-emerald-400 after:opacity-40 after:delay-500 after:duration-1500">
@@ -862,6 +1042,280 @@ export function ParksMap({
           </MapMarker>
         )}
       </Map>
+    </div>
+  );
+}
+
+///////////////////////
+
+type RoutePosition = {
+  latitude: number
+  longitude: number
+}
+
+export function ReservationRouteMap({
+  currentPosition,
+  park
+}:{
+  currentPosition: RoutePosition
+  park: Park
+}) {
+  const [routes, setRoutes] = useState<RouteData[]>([]);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
+
+  // const start = { name: "Amsterdam", lng: 4.9041, lat: 52.3676 };
+  // const end = { name: "Rotterdam", lng: 4.4777, lat: 51.9244 };
+
+  // One color for every route: the selected one separates itself by weight and
+  // opacity, not hue. Shared by the lines and the list, so a swatch always
+  // matches its route.
+  const routeColor = "#3b82f6";
+  const inactiveOpacity = 0.35;
+
+  console.log("currentPosition", currentPosition)
+
+  interface RouteData {
+    coordinates: [number, number][];
+    duration: number; // seconds
+    distance: number; // meters
+  }
+
+  function formatDuration(seconds: number): string {
+    const mins = Math.round(seconds / 60);
+    if (mins < 60) return `${mins} min`;
+    const hours = Math.floor(mins / 60);
+    const remainingMins = mins % 60;
+    return `${hours}h ${remainingMins}m`;
+  }
+
+  function formatDistance(meters: number): string {
+    if (meters < 1000) return `${Math.round(meters)} m`;
+    return `${(meters / 1000).toFixed(1)} km`;
+  }
+
+  function formatTime(time: string): string {
+    const [h, m] = time.split(":").map(Number);
+
+    if (
+      !Number.isInteger(h) || !Number.isInteger(m) ||
+      h < 0 || h > 23 || m < 0 || m > 59
+    ) {
+      throw new Error(`Invalid time: "${time}"`);
+    }
+
+    const period = h >= 12 ? "PM" : "AM";
+    const hour12 = h % 12 || 12; // 0 -> 12, 13 -> 1
+    return `${String(hour12).padStart(2, "0")}:${String(m).padStart(2, "0")}${period}`;
+  }
+
+  function formatTimeRange(start: string, end: string): string {
+    return `${formatTime(start)} to ${formatTime(end)}`;
+  }
+
+  useEffect(() => {
+    async function fetchRoutes() {
+      setIsLoading(true)
+      try {
+        const response = await fetch(
+          `https://router.project-osrm.org/route/v1/driving/${currentPosition.longitude},${currentPosition.latitude};${park.longitude},${park.latitude}?overview=full&geometries=geojson&alternatives=true`,
+        );
+        const data = await response.json();
+
+        if (data.routes?.length > 0) {
+          const routeData: RouteData[] = data.routes.map(
+            (route: {
+              geometry: { coordinates: [number, number][] };
+              duration: number;
+              distance: number;
+            }) => ({
+              coordinates: route.geometry.coordinates,
+              duration: route.duration,
+              distance: route.distance,
+            }),
+          );
+          setRoutes(routeData);
+        }
+      } catch (error) {
+        console.error("Failed to fetch routes:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    if(currentPosition.longitude && currentPosition.latitude){
+      fetchRoutes();
+    }
+  }, [currentPosition]);
+
+  let mapCenter: LngLatLike = [currentPosition.longitude, currentPosition.latitude]
+  if(!(currentPosition.longitude && currentPosition.latitude)){
+    mapCenter = [park.longitude, park.latitude]
+  }
+
+  let image
+  if(park.images){
+    image = park.images[0] && getFileURL(park.images[0].file_name)
+  }
+
+  let reviews_count
+  if(park.reviews){
+    reviews_count = park.reviews.length.toLocaleString()
+  }
+
+  return (
+    <div className="relative h-[500px] w-full">
+      <Map center={mapCenter} zoom={15} loading={isLoading} attributionControl={false}>
+        {routes.map((route, index) => (
+          <MapRoute
+            key={index}
+            coordinates={route.coordinates}
+            active={index === selectedIndex}
+            color={routeColor}
+            width={5}
+            opacity={inactiveOpacity}
+            activeWidth={6}
+            activeOpacity={1}
+            onClick={() => setSelectedIndex(index)}
+          />
+        ))}
+
+        {Boolean(currentPosition.longitude && currentPosition.latitude) && (
+          <MapMarker longitude={currentPosition.longitude} latitude={currentPosition.latitude}>
+            <MarkerContent>
+              {/* <div className="border-foreground bg-background size-3.5 rounded-full border-2 shadow-md" /> */}
+              <div className="ring-background grid shadow-md ring-2 size-6 place-items-center rounded-full bg-emerald-500 before:absolute before:inset-0 before:animate-ping before:rounded-full before:bg-emerald-400 before:opacity-75 before:duration-1500 after:absolute after:inset-0 after:animate-ping after:rounded-full after:bg-emerald-400 after:opacity-40 after:delay-500 after:duration-1500">
+                <Car className="size-3 text-white" />
+              </div>
+            </MarkerContent>
+          </MapMarker>
+        )}
+
+        <MapMarker longitude={park.longitude} latitude={park.latitude}>
+          <MarkerContent>
+            {/* <div className="bg-foreground ring-background size-3.5 rounded-full shadow-md ring-2" /> */}
+            <div className="ring-background grid shadow-md ring-2 size-6 place-items-center rounded-full bg-blue-500 before:absolute before:inset-0 before:animate-ping before:rounded-full before:bg-emerald-400 before:opacity-75 before:duration-1500 after:absolute after:inset-0 after:animate-ping after:rounded-full after:bg-emerald-400 after:opacity-40 after:delay-500 after:duration-1500">
+              <SquareLetterPIcon className="size-3 text-white" />
+            </div>
+          </MarkerContent>
+        
+          <MarkerPopup
+            //longitude={park.longitude}
+            //latitude={park.latitude}
+            // onClose={() => setSelectedPoint(null)}
+            closeOnClick={false}
+            focusAfterOpen={false}
+            offset={10}
+            closeButton
+            className="w-62 p-0"
+          >
+            {/* <div className="min-w-24">
+              <p className="font-medium">{selectedPoint.name}</p>
+              <p className="text-muted-foreground text-sm">
+                {selectedPoint.category}
+              </p>
+            </div> */}
+            <div className="relative h-32 overflow-hidden rounded-t-md">
+              <img
+                // fill
+                src={image}
+                alt={park.park_name}
+                className="object-cover"
+              />
+            </div>
+            <div className="space-y-2 p-3">
+              <div>
+                {/* <p className="text-muted-foreground pb-0.5 text-[11px] font-medium tracking-wide uppercase">
+                  {selectedPoint.status}
+                </p> */}
+                <Badge className="pb-0.5 my-2" variant={park.status === "Open"? "success-light": "secondary"} size="xs">
+                    {park.status}
+                </Badge>
+                <h3 className="text-foreground leading-tight font-semibold">
+                  {park.park_name}
+                </h3>
+              </div>
+              <div className="flex items-center gap-3 text-sm">
+                <div className="flex items-center gap-1">
+                  <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                  <span className="font-medium">{park.rating}</span>
+                  {Boolean(reviews_count) && (
+                    <span className="text-muted-foreground">
+                      ({reviews_count})
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
+                <Clock className="size-3.5" />
+                <span>{(park.opening_time && park.closing_time)? formatTimeRange(park.opening_time, park.closing_time): "Open 24 hours"}</span>
+              </div>
+              <div className="flex gap-2 pt-1">
+                <Button 
+                  size="sm" 
+                  className="flex-1 bg-[#fcad03] hover:bg-[#a88420]"
+                  render={<a href={`/park/${park.id}`} />}
+                >
+                  View
+                </Button>
+              </div>
+              <div className="flex gap-2 pt-1">
+                <Button size="sm" className="flex-1">
+                  <Navigation className="size-3.5" />
+                  Directions
+                </Button>
+                <Button size="icon-sm" variant="outline">
+                  <ExternalLink className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+          </MarkerPopup>
+        </MapMarker>
+      </Map>
+
+      {routes.length > 0 && (
+        <div
+          role="radiogroup"
+          aria-label="Route options"
+          className="bg-background/95 border-border/50 absolute top-3 left-3 w-48 space-y-0.5 rounded-lg border p-1 shadow-lg backdrop-blur-md"
+        >
+          {routes.map((route, index) => {
+            const isActive = index === selectedIndex;
+
+            return (
+              <button
+                key={index}
+                type="button"
+                role="radio"
+                aria-checked={isActive}
+                onClick={() => setSelectedIndex(index)}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors",
+                  isActive ? "bg-muted" : "hover:bg-muted/50",
+                )}
+              >
+                <span
+                  className="h-4 w-0.5 shrink-0 rounded-full"
+                  style={{
+                    backgroundColor: routeColor,
+                    opacity: isActive ? 1 : inactiveOpacity,
+                  }}
+                />
+                <span
+                  className={cn(
+                    "text-sm font-medium tabular-nums",
+                    !isActive && "text-muted-foreground",
+                  )}
+                >
+                  {formatDuration(route.duration)}
+                </span>
+                <span className="text-muted-foreground ml-auto text-xs tabular-nums">
+                  {formatDistance(route.distance)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

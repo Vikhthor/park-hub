@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useCallback, useEffect, type ReactNode } from "react"
-import { Badge } from "@/components/reui/badge"
+import { Badge, type BadgeProps } from "@/components/reui/badge"
 import {
   Avatar,
   AvatarFallback,
@@ -20,18 +20,35 @@ import {
 } from "@/components/ui/item"
 import { Progress } from "@/components/ui/progress"
 import { 
-  FolderIcon, 
+  SquareExclamationPointIcon, 
   CalendarIcon, 
   CalendarRangeIcon,
   ArrowLeftIcon,
-  ArrowRightIcon
+  ArrowRightIcon,
+  MoveRightIcon,
+  ChevronDown, 
+  Search, 
+  SquareLetterPOffIcon, 
+  X,
+  CarFrontIcon,
+  BusFrontIcon,
+  MotorbikeIcon
 } from 'lucide-react'
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { IconTile } from "@/components/reui/icon-tile"
 import {
   Pagination,
   PaginationContent,
   PaginationItem,
   PaginationLink,
 } from "@/components/ui/pagination"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Filters } from "@/components/reui/filters/filters"
 import {
   formatFilterDate,
@@ -50,17 +67,32 @@ import type {
   FilterOperator,
   FilterQuery,
 } from "@/components/reui/filters/filters-types"
+import {
+  differenceInMinutes
+} from "date-fns"
 import { Calendar } from "@/components/ui/calendar"
 import { Input } from "@/components/ui/input"
 import request from "@/lib/requests"
 import { useSessionStorage } from "@/hooks/use-storage"
 import { useAuth } from "@/components/auth-provider"
 
+const STATUS_BADGE_VARIANT = {
+  "Pending": "warning-light",
+  "Parked": "info-light",
+  "Reserved": "info-outline",
+  "Completed": "success-light",
+  "Expired": "secondary"
+}
+  
 interface Reservation {
   id: string
+  park: {
+    park_name: string
+  }
   access_code: string
   start_time: string
   end_time: string
+  status: "Pending" | "Parked" | "Reserved" | "Completed" | "Expired"
   vehicle: {
     license_number: string,
     vehicle_model: string,
@@ -76,34 +108,6 @@ export function Reservations() {
   const [reservationData, setReservationData] = useState<Reservation[]>([])
   const [pageIndex, setPageIndex] = useState(0)
 
-  const reservations = [
-    {
-        id: "1",
-        creation_date: "", // datetime
-        start_time: "", // datetime
-        end_time: "", // datetime
-        checkin_time: "", // datetime
-        checkout_time: "", // datetime
-        park: {
-            id: "2",
-            name: "Lagos City Park 1",
-            address: "404 Not found",
-            slot: "A1",
-        },
-        vehicle: {
-            vehicle_make: "",
-            vehicle_model: "",
-            vehicle_type: "Car",
-            licence_number: ""
-        },
-        unit_price: 400,
-        unit: "hour",
-        quantity: 2,
-        tax: 5,
-        total_amount: 805,
-        status: "Pending", // Pending, Reserved, Checked In, Checked Out, Expired
-    }
-  ]
   const loadData = useCallback(() => {
     setIsLoading(true)
     if(!sessionUser.id){
@@ -113,6 +117,7 @@ export function Reservations() {
     const params = {
       limit: 100, //pagination.pageSize,
       page: pageIndex + 1,
+      user_type: "Customer"
     }
     request.get('/v1/reservations', params).then((resp)=>{
       setIsLoading(false)
@@ -126,95 +131,156 @@ export function Reservations() {
     loadData()
   }, [])
 
+  const getReservationCompletionRate = (reservation: Reservation)=>{
+    const totalMinutes = differenceInMinutes(new Date(reservation.end_time), new Date(reservation.start_time))
+    const remainingMinutes = differenceInMinutes(new Date(reservation.end_time), new Date())
+    return (remainingMinutes/totalMinutes)*100
+  }
+
+  const dateToString = (dateStr: string)=>{
+    // return new Date(dateStr).toLocaleDateString('en-CA', {timeZone: "Africa/Lagos"})
+    const date = new Date(dateStr)
+    const pad = (n: number) => String(n).padStart(2, "0");
+
+    const year = date.getFullYear();
+    const month = pad(date.getMonth() + 1); // getMonth() is 0-based
+    const day = pad(date.getDate());
+
+    const hours24 = date.getHours();
+    const period = hours24 >= 12 ? "PM" : "AM";
+    const hours12 = hours24 % 12 || 12; // 0 -> 12, 13 -> 1
+    const minutes = pad(date.getMinutes());
+
+    return `${year}-${month}-${day} ${pad(hours12)}:${minutes} ${period}`;
+  }
+
   return (
-    <div className="flex flex-col gap-3 max-w-7xl mx-auto">
-      <div className="items-end">
-        <ListFilter/>
-      </div>
-      <div className="items-center">
-        <Item variant="outline">
-            <ItemHeader>
-            <div className="flex items-center gap-2">
-                <FolderIcon  className="text-muted-foreground size-3.5" aria-hidden="true" />
-                <span className="text-muted-foreground text-xs">Project</span>
-            </div>
-            <Badge variant="info-light" size="xs">
-                In Progress
-            </Badge>
-            </ItemHeader>
-            <ItemContent>
-            <ItemTitle>Website Redesign</ItemTitle>
-            <ItemDescription>
-                Complete overhaul of the marketing site with a focus on conversion
-                optimization and modern design patterns.
-            </ItemDescription>
-            </ItemContent>
-            <ItemActions>
-            <Button variant="outline" size="sm">
-                Open
-            </Button>
-            </ItemActions>
-            <ItemFooter>
-            <AvatarGroup>
-                <Avatar size="sm">
-                <AvatarImage
-                    src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=96&h=96&dpr=2&q=80"
-                    alt="SC"
-                />
-                <AvatarFallback>SC</AvatarFallback>
-                </Avatar>
-                <Avatar size="sm">
-                <AvatarImage
-                    src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=96&h=96&dpr=2&q=80"
-                    alt="AJ"
-                />
-                <AvatarFallback>AJ</AvatarFallback>
-                </Avatar>
-                <Avatar size="sm">
-                <AvatarImage
-                    src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=96&h=96&dpr=2&q=80"
-                    alt="EP"
-                />
-                <AvatarFallback>EP</AvatarFallback>
-                </Avatar>
-            </AvatarGroup>
-            <div className="flex items-center gap-2">
-                <Progress value={65} className="w-20" />
-                <span className="text-muted-foreground text-xs">65%</span>
-            </div>
-            </ItemFooter>
-        </Item>
-      </div>
-      <Pagination className="w-full max-w-xs">
-        <PaginationContent className="w-full justify-between">
-          <PaginationItem>
-            <PaginationLink 
-              size="default" 
-              className="gap-2"
-              onClick={()=>{
-                if(pageIndex > 0){
-                  setPageIndex((prev)=>prev - 1)
-                }
-              }}
-            >
-              <ArrowLeftIcon  className="size-4" />
-              Previous
-            </PaginationLink>
-          </PaginationItem>
-          <PaginationItem>
-            <PaginationLink 
-            size="default" 
-            className="gap-2"
-            onClick={()=>{
-              setPageIndex((prev)=>prev + 1)
-            }}
+    <div className="mx-6">
+      <div className="flex flex-col gap-3 max-w-7xl mx-auto">
+        <div className="items-end">
+          <ListFilter/>
+        </div>
+        
+        {reservationData.length === 0? (
+          <div className="flex items-center justify-center p-4">
+            <Empty className="py-16">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <SquareLetterPOffIcon />
+                </EmptyMedia>
+                <EmptyTitle>No Reservations</EmptyTitle>
+                <EmptyDescription>
+                  You haven&apos;t made any parking reservation.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          </div>
+        ):(
+          <ScrollArea 
+            className="h-dvh"
           >
-              Next
-              <ArrowRightIcon  className="size-4" />
-            </PaginationLink>
-          </PaginationItem>
-        </PaginationContent>
-      </Pagination>
+            <div className="items-center">
+              {reservationData.map((reservation)=>{
+                const completionRate = getReservationCompletionRate(reservation)
+                const badgeVariant = STATUS_BADGE_VARIANT[reservation.status] as BadgeProps["variant"]
+                return (
+                  <Item 
+                    variant="outline"
+                    render={<a href={`/reservations/${reservation.id}`} />}
+                    className="my-2"
+                  >
+                    <ItemHeader>
+                    <div className="flex items-center gap-2">
+                        {/* <FolderIcon  className="text-muted-foreground size-3.5" aria-hidden="true" /> */}
+                        <IconTile
+                            aria-hidden="true"
+                            className="border-primary/10 bg-primary/10 text-primary dark:border-primary/25 dark:bg-primary/15"
+                        >
+                          {reservation.vehicle.vehicle_type === "Bus"? (
+                            <BusFrontIcon />
+                          ): reservation.vehicle.vehicle_type === "Motorcycle"? (
+                            <MotorbikeIcon />
+                          ):(
+                            <CarFrontIcon />
+                          )}
+                        </IconTile>
+                        <span className="text-muted-foreground text-xs">{reservation.park.park_name}</span>
+                    </div>
+                    <Badge variant={badgeVariant} size="xs">
+                        {reservation.status}
+                    </Badge>
+                    </ItemHeader>
+                    <ItemContent>
+                    <ItemTitle>{reservation.vehicle.vehicle_model}</ItemTitle>
+                    <ItemDescription>
+                      <div className="flex gap-2">
+                        {dateToString(reservation.start_time)} 
+                        <MoveRightIcon className="size-5"/>
+                        <span>{dateToString(reservation.end_time)}</span>
+                      </div>
+                    </ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                    <Button variant="outline" size="sm">
+                        Open
+                    </Button>
+                    </ItemActions>
+                    <ItemFooter>
+                    <div>
+                      <Badge>{reservation.access_code}</Badge>
+                    </div>
+                    {reservation.status === "Parked" && (
+                      <div className="flex items-center gap-2">
+                        {completionRate >= 0? (
+                          <>
+                            <Progress value={completionRate} className="w-20" />
+                            <span className="text-muted-foreground text-xs">{completionRate}%</span>
+                          </>
+                        ):(
+                          <SquareExclamationPointIcon color="red"/>
+                        )}
+                      </div>
+                    )}
+                    </ItemFooter>
+                  </Item>
+              )})}
+            </div>
+          </ScrollArea>
+        )}
+
+        {Boolean(reservationData.length) && (
+          <Pagination className="w-full max-w-xs">
+            <PaginationContent className="w-full justify-between">
+              <PaginationItem>
+                <PaginationLink 
+                  size="default" 
+                  className="gap-2"
+                  onClick={()=>{
+                    if(pageIndex > 0){
+                      setPageIndex((prev)=>prev - 1)
+                    }
+                  }}
+                >
+                  <ArrowLeftIcon  className="size-4" />
+                  Previous
+                </PaginationLink>
+              </PaginationItem>
+              <PaginationItem>
+                <PaginationLink 
+                size="default" 
+                className="gap-2"
+                onClick={()=>{
+                  setPageIndex((prev)=>prev + 1)
+                }}
+              >
+                  Next
+                  <ArrowRightIcon  className="size-4" />
+                </PaginationLink>
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+        )}
+      </div>
     </div>
   )
 }

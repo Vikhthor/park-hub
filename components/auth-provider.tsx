@@ -10,26 +10,23 @@ import {
 } from "react";
 import axios from "axios";
 // import SessionExpiredAlert from "@/components/session-expired-alert";
+import LoginDialog from "@/components/login-dialog";
+import { SignUpStepperDialog } from "./signup-dialog";
+import { PasswordResetStepperDialog } from "./password-reset-dialog";
 import { useSessionStorage } from "@/hooks/use-storage"
-
+import { Reservation, User } from "@/lib/types"
 // const TOKEN_KEY = "token";
-interface Reservation {
-  id: string
-  access_code: string
-  start_time: string
-  end_time: string
-  vehicle: {
-    license_number: string,
-    vehicle_model: string,
-    vehicle_color: string,
-    vehicle_type: string
-  }
-}
 
 interface AuthContextValue {
   showLoginDialog: boolean;
   setShowLoginDialog: (value: boolean) => void;
+  showSignupDialog: boolean;
+  setShowSignupDialog: (value: boolean) => void;
+  showPasswordResetDialog: boolean;
+  setShowPasswordResetDialog: (value: boolean) => void;
   isAuthenticated: boolean;
+  sessionUser: User, 
+  setSessionUser: (value: User) => void;
   currentReservation: Reservation | undefined;
   setCurrentReservation: (reservation: Reservation | undefined) => void 
   logout: () => void;
@@ -44,22 +41,27 @@ interface AuthProviderProps {
 
 export default function AuthProvider({ authTokenKey = "auth-token", children }: AuthProviderProps) {
   const [showLoginDialog, setShowLoginDialog] = useState(false);
+  const [showSignupDialog, setShowSignupDialog] = useState(false);
+  const [showPasswordResetDialog, setShowPasswordResetDialog] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [currentReservation, setCurrentReservation] = useState<Reservation | undefined>()
+  const [currentReservation, setCurrentReservation] = useSessionStorage("current-reservation", null)
   const [ authToken, setAuthToken ] = useSessionStorage(authTokenKey, "")
+  const [ sessionUser, setSessionUser] = useSessionStorage("session-user", {})
 
   const logout = useCallback(() => {
     // sessionStorage.removeItem(TOKEN_KEY);
     setAuthToken("")
     setIsAuthenticated(false);
-    setShowLoginDialog(true);
+    setSessionUser({...sessionUser, id: null})
+    // setShowLoginDialog(true);
   }, []);
 
   // Check token on mount
   useEffect(() => {
     // const authToken = sessionStorage.getItem(TOKEN_KEY);
     if (!authToken) {
-      setShowLoginDialog(true);
+      // setShowLoginDialog(true);
+      setSessionUser({...sessionUser, id: null})
     } else {
       setIsAuthenticated(true);
     }
@@ -74,7 +76,8 @@ export default function AuthProvider({ authTokenKey = "auth-token", children }: 
           // sessionStorage.removeItem(TOKEN_KEY);
           setAuthToken("")
           setIsAuthenticated(false);
-          setShowLoginDialog(true);
+          // setShowLoginDialog(true);
+          setSessionUser({...sessionUser, id: null})
         }
         return Promise.reject(error);
       }
@@ -91,7 +94,8 @@ export default function AuthProvider({ authTokenKey = "auth-token", children }: 
     //   if (e.key === TOKEN_KEY && !e.newValue) { 
     if (e.key === authTokenKey && !e.newValue) {
         setIsAuthenticated(false);
-        setShowLoginDialog(true);
+        // setShowLoginDialog(true);
+        setSessionUser({...sessionUser, id: null})
       }
     }
     window.addEventListener("storage", handleStorageChange);
@@ -101,7 +105,13 @@ export default function AuthProvider({ authTokenKey = "auth-token", children }: 
   const value: AuthContextValue = {
     showLoginDialog,
     setShowLoginDialog,
+    showSignupDialog,
+    setShowSignupDialog,
+    showPasswordResetDialog,
+    setShowPasswordResetDialog,
     isAuthenticated,
+    sessionUser,
+    setSessionUser,
     currentReservation,
     setCurrentReservation,
     logout,
@@ -110,10 +120,18 @@ export default function AuthProvider({ authTokenKey = "auth-token", children }: 
   return (
     <AuthContext.Provider value={value}>
       {children}
-      {/* <SessionExpiredAlert
+      <LoginDialog
         open={showLoginDialog}
         onClose={() => setShowLoginDialog(false)}
-      /> */}
+      />
+      <SignUpStepperDialog
+        open={showSignupDialog}
+        onClose={() => setShowSignupDialog(false)}
+      />
+      <PasswordResetStepperDialog
+        open={showPasswordResetDialog}
+        onClose={() => setShowPasswordResetDialog(false)}
+      />
     </AuthContext.Provider>
   );
 }

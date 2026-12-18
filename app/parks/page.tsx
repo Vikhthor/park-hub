@@ -124,7 +124,7 @@ export default function Page() {
       radius: distanceRadius,
       order_by: orderBy
     }
-    request.get('/v1/parks').then((resp)=>{
+    request.get('/v1/parks', params).then((resp)=>{
       setIsLoading(false)
       if(resp){
         setParkData(resp)
@@ -139,6 +139,20 @@ export default function Page() {
   useEffect(()=>{
     loadData()
   }, [currentGeolocation])
+
+  if(currentReservation){
+    const endTime = new Date(currentReservation.end_time)
+    if(endTime < new Date()){
+      request.get(`/v1/reservations/${currentReservation.id}`).then((resp)=>{
+        setIsLoading(false)
+        if(resp){
+          if(["Completed", "Expired"].includes(resp.status)){
+            setCurrentReservation(undefined)
+          }
+        }
+      }).catch((err)=>{})
+    }
+  }
 
   return (
     <div className="flex flex-col gap-2 h-dvh overflow-auto">

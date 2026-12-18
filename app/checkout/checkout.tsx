@@ -108,6 +108,7 @@ import request from "@/lib/requests"
 import { useSessionStorage } from "@/hooks/use-storage"
 import { useAuth } from "@/components/auth-provider"
 import { formatCurrency } from '@/lib/country-util'
+import { Park, Reservation } from "@/lib/types"
 
 export interface CheckoutFormData {
   // email: string
@@ -160,69 +161,29 @@ const STEP_COUNT = 2
 //   quantity: 1
 // }
 
-type Review = {
-  id: string
-  rating: number
-  comment: string
-  created_at: string
-  created_by: {
-    full_name: string
-    image: string
-  }
+const formatDateToLocaleString = (date: Date)=>{
+  return date.toLocaleString("sv-SE", {
+    // timeZone: "Africa/Lagos",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit"
+  });
 }
 
-export interface Park {
-  id: string
-  park_name: string
-  description: string
-  address: string
-  city: string
-  state: string
-  country: string
-  opening_time: string
-  closing_time: string
-  penalty_fee_limit: number
-  latitude: number
-  longitude: number
-  status: string
-  email: string
-  phone: string
-  minimum_reservation_period: number
-  maximum_reservation_period: number
-  is_active: boolean
-  rating: number
-  grace_period: number
-  total_capacity: number
-  available_slots: number
-  grace_period_unit_type: string
-  supported_vehicle_types: string
-  rate: number
-  unit_type: string
-  currency: string
-  overstay_penalty_rate: number
-  overstay_penalty_unit_type: string
-  amenities: string
-  brand_icon: string
-  images: {
-    id: string
-    file_url: string
-    file_type: string
-    file_name: string
-  }[]
-  reviews: Review[]
-}
+const dateToString = (dateStr: string)=>{
+  // return new Date(dateStr).toLocaleDateString('en-CA', {timeZone: "Africa/Lagos"})
+  const date = new Date(dateStr)
+  const pad = (n: number) => String(n).padStart(2, "0");
 
-interface Reservation {
-  id: string
-  access_code: string
-  start_time: string
-  end_time: string
-  vehicle: {
-    license_number: string,
-    vehicle_model: string,
-    vehicle_color: string,
-    vehicle_type: string
-  }
+  const year = date.getFullYear();
+  const month = pad(date.getMonth() + 1); // getMonth() is 0-based
+  const day = pad(date.getDate());
+
+  const hours24 = date.getHours();
+  const period = hours24 >= 12 ? "PM" : "AM";
+  const hours12 = hours24 % 12 || 12; // 0 -> 12, 13 -> 1
+  const minutes = pad(date.getMinutes());
+
+  return `${year}-${month}-${day} ${pad(hours12)}:${minutes} ${period}`;
 }
 
 export default function CheckoutForm() {
@@ -280,17 +241,17 @@ export default function CheckoutForm() {
       return
     }
 
-    let endTime = addMinutes(new Date(startTime), totalQuantity).toLocaleDateString('en-CA', {timeZone: "Africa/Lagos"})
+    let endTime = addMinutes(new Date(startTime), totalQuantity)
     if(parkData.unit_type === 'hour'){
-      endTime = addHours(new Date(startTime), totalQuantity).toLocaleDateString('en-CA', {timeZone: "Africa/Lagos"})
+      endTime = addHours(new Date(startTime), totalQuantity)
     } else if(parkData.unit_type === 'day'){
-      endTime = addDays(new Date(startTime), totalQuantity).toLocaleDateString('en-CA', {timeZone: "Africa/Lagos"})
+      endTime = addDays(new Date(startTime), totalQuantity)
     }
 
     const reqData = {
       customer_id: sessionUser.id,
       start_time: startTime,
-      end_time: endTime,
+      end_time: formatDateToLocaleString(endTime),
       vehicle_id: vehicle?.id,
       vehicle: {
         license_number: vehicle?.license_number,
@@ -453,8 +414,8 @@ export default function CheckoutForm() {
               // ["Order Date", "7 September 2024"],
               ["Park", parkData?.park_name],
               ["Access Code", currentReservation?.access_code],
-              ["Valid From", currentReservation?.start_time],
-              ["Valid Until", currentReservation?.end_time],
+              ["Valid From", dateToString(currentReservation?.start_time || "")],
+              ["Valid Until", dateToString(currentReservation?.end_time || "")],
             ].map(([label, value]) => (
               <div
                 key={label}
@@ -473,7 +434,7 @@ export default function CheckoutForm() {
             <AlertDialogCancel
               size="lg"
               variant="default"
-              className="w-full sm:w-full"
+              className="w-full sm:w-full my-5"
               onClick={redirectUser}
             >
               Back to Home
@@ -550,6 +511,7 @@ export function CheckoutFormScheduleStep({
 }: CheckoutFormScheduleStepProps) {
   const [disableSubtract, setDisableSubtract] = useState(quantity <= (parkData?.minimum_reservation_period || 1))
   const [disableAdd, setDisableAdd] = useState(Boolean(parkData?.maximum_reservation_period && quantity >= parkData?.maximum_reservation_period))
+  const [ sessionUser, setSessionUser ] = useSessionStorage("session-user", {})
 
   const updateQuantity = (increment: boolean) => {
     // setItems(currentItems =>
@@ -573,19 +535,24 @@ export function CheckoutFormScheduleStep({
     }
   }
 
+  const updateUserEmail = (email: string)=>{
+    setSessionUser({email: email})
+  }
+
   return (
     <FieldGroup>
-      {/* <Field>
-        <FieldLabel htmlFor='email-kL9x23P'>Email address</FieldLabel>
-        <Input
-          id='email-kL9x23P'
-          type='email'
-          placeholder='john@example.com'
-          value={formData.email}
-          onChange={event => onChange('email', event.target.value)}
-          className='h-9'
-        />
-      </Field> */}
+      {!sessionUser.id && (
+        <Field>
+          <FieldLabel htmlFor='email-kL9x23P'>Email address</FieldLabel>
+          <Input
+            id='email-kL9x23P'
+            type='email'
+            placeholder=''
+            onChange={event => updateUserEmail(event.target.value)}
+            // className='h-9'
+          />
+        </Field>
+      )}
 
       <div className='grid gap-4 md:grid-cols-2'>
         {parkData && (
@@ -973,7 +940,9 @@ function VehicleOptionRow({ option }: { option: VehicleOption }) {
       <span className="flex min-w-0 items-center gap-2">
         <span
           aria-hidden="true"
-          className={cn("size-3 shrink-0 rounded-full", colorClass)}
+          className="size-3 shrink-0 rounded-full"
+          // className={cn("size-3 shrink-0 rounded-full", colorClass)}
+          style={{ backgroundColor: option.vehicle_color }}
         />
         <span className="truncate">{option.label}</span>
       </span>
@@ -1010,6 +979,7 @@ function VehicleSelectionCombobox({
   value: VehicleSelectionValue
   onValueChange: (value: VehicleSelectionValue) => void
 }) {
+  const [isLoading, setIsLoading] = useState(false)
   const colorId = useId()
   const [invalidColor, setInvalidColor] = useState(false)
   const [disableSubmit, setDisableSubmit] = useState(true)
@@ -1020,12 +990,28 @@ function VehicleSelectionCombobox({
   //   value?.license_number
   // )
   // const [selectedVehicle, setSelectedVehicle] = useState<VehicleOption>(noVehicleOption)
+  const [userVehicles, setUserVehicles] = useState<UserVehicle[]>(sessionUser.vehicles || [])
   const vehicleModelRef: RefObject<HTMLInputElement | null>  = useRef(null)
   const licenseNumberRef: RefObject<HTMLInputElement | null>  = useRef(null)
   const vehicleColorRef: RefObject<HTMLInputElement | null>  = useRef(null)
   const vehicleTypeRef: RefObject<HTMLInputElement | null>  = useRef(null)
 
-  const userVehicles = sessionUser.vehicles || []
+  const getUserVehicles = ()=>{
+    setIsLoading(true)
+    request.get('/v1/vehicles').then((resp)=>{
+      setIsLoading(false)
+      if(resp){
+        setUserVehicles(resp)
+      }
+    }).catch((err)=>{})
+  }
+
+  useEffect(()=>{
+    if(sessionUser.id){
+      getUserVehicles()
+    }
+  }, [])
+
   let presetOptions: PresetVehicleOption[] = []
   if(userVehicles){
     userVehicles.map((vehicle: UserVehicle)=>{
@@ -1037,7 +1023,7 @@ function VehicleSelectionCombobox({
         license_number: vehicle.license_number,
         searchText: `${vehicle.vehicle_model} ${vehicle.license_number}`,
         vehicle_type: vehicle.vehicle_type,
-        vehicle_color: vehicle.vehicle_model
+        vehicle_color: vehicle.vehicle_color
       })
     })
   }
@@ -1206,9 +1192,9 @@ function VehicleSelectionCombobox({
 
             <Field className="max-w-xs">
               <FieldLabel htmlFor="select-fruit">Vehicle Type</FieldLabel>
-              <Select items={vehicleTypes}>
+              <Select items={vehicleTypes} inputRef={vehicleTypeRef}>
                 <SelectTrigger id="select-fruit">
-                  <SelectValue ref={vehicleTypeRef} />
+                  <SelectValue/>
                 </SelectTrigger>
                 <SelectContent alignItemWithTrigger={false}>
                   <SelectGroup>
@@ -1705,14 +1691,14 @@ export function CheckoutFormPaymentStep({
               <RadioGroupItem 
                 value='wallet' 
                 id='wallet-payment' 
-                disabled={Boolean(sessionUser.id)}
+                disabled={Boolean(!sessionUser.id)}
                 onChange={(e)=>onChange("payment_method", "wallet")}
               />
               <Wallet className='text-muted-foreground size-5' aria-hidden='true' />
               <span className='flex-1'>
                 Pay with Wallet
               </span>
-              {sessionUser.id? (
+              {!sessionUser.id? (
                 <span className='mx-6 text-destructive'>* requires login</span>
               ):(
                 <span className='mx-6 text-muted-foreground'>{formatCurrency(walletBalance, "NGN")}</span>
