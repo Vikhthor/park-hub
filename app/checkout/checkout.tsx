@@ -68,6 +68,7 @@ import {
   ColorPickerInput,
 } from "@/components/reui/color-picker"
 import { Badge } from '@/components/ui/badge'
+import { Spinner } from '@/components/ui/spinner'
 import { Separator } from '@/components/ui/separator'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -199,6 +200,7 @@ export default function CheckoutForm() {
   const [reservationError, setReservationError] = useState({} as {errTitle?: string, errMsg?: string})
   const [ sessionUser, setSessionUser ] = useSessionStorage("session-user", {})
   const {currentReservation, setCurrentReservation} = useAuth()
+  const [userReservation, setUserReservation] = useState<Reservation>()
 
   const router = useRouter()
   const searchParams = useSearchParams();
@@ -277,16 +279,20 @@ export default function CheckoutForm() {
               }
             }
             setCurrentReservation(userReservation as Reservation)
+            setUserReservation(userReservation as Reservation)
             toast.success("Payment successful")
             setShowOrderConfirmed(true)
-            useState(true)
+            setIsLoading(false)
           },
           onCancel: () => {
             toast.error("Payment failed")
+            setIsLoading(false)
           },
-          onError: (err) => console.error(err),
+          onError: (err) => {
+            console.error(err)
+            setIsLoading(false)
+          },
         });
-        setIsLoading(false)
     }).catch((err)=>{
       setReservationError({
         errTitle: "Failed to save",
@@ -373,10 +379,12 @@ export default function CheckoutForm() {
                     ) : (
                       <Button 
                         className='h-9 px-4 py-2 cursor-pointer'
+                        disabled={isLoading}
                         onClick={handleCheckout}
                       >
                         {/* <Lock data-icon='inline-start' />
                         Complete Order */}
+                        {isLoading && (<Spinner data-icon="inline-start" />)}
                         Proceed
                       </Button>
                     )}
@@ -419,9 +427,9 @@ export default function CheckoutForm() {
             {[
               // ["Order Date", "7 September 2024"],
               ["Park", parkData?.park_name],
-              ["Access Code", currentReservation?.access_code],
-              ["Valid From", dateToString(currentReservation?.start_time || "")],
-              ["Valid Until", dateToString(currentReservation?.end_time || "")],
+              ["Access Code", userReservation?.access_code],
+              ["Valid From", dateToString(userReservation?.start_time || "")],
+              ["Valid Until", dateToString(userReservation?.end_time || "")],
             ].map(([label, value]) => (
               <div
                 key={label}
