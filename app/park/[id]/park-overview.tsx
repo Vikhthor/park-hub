@@ -539,21 +539,6 @@ export function Reviews({ reviews }: {reviews: Review[]}) {
   const [isLiked, setIsLiked] = useState<Record<number, boolean>>({})
   const reviewsPerPage = 2 // Show only 2 reviews per page
 
-  const storeData: ParkData = {
-    pageTitle: 'Customer Reviews',
-    pageDescription: 'Read what our customers have to say about their experience with our products and services.',
-    formTitle: 'Submit Your Review',
-    formDescription: 'Share your experience with our community',
-    nameLabel: 'Name',
-    emailLabel: 'Email',
-    reviewLabel: 'Write Your Review',
-    namePlaceholder: 'John Doe',
-    emailPlaceholder: 'mail@example.com',
-    reviewPlaceholder: 'Write here...',
-    submitButtonText: 'Submit Review',
-    submittingButtonText: 'Submitting...',
-  }
-
   // Calculate pagination
   const totalPages = Math.ceil(reviews.length / reviewsPerPage)
   const currentReviews = useMemo<Review[]>(() => {

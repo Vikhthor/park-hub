@@ -270,7 +270,13 @@ export default function CheckoutForm() {
           amount: Math.round(resp.amount * 100),
           reference: resp.id,
           onSuccess: (tx) => {
-            setCurrentReservation(resp as Reservation)
+            let userReservation = resp
+            if(!sessionUser.id){
+              userReservation["created_by"] = {
+                email: sessionUser.email
+              }
+            }
+            setCurrentReservation(userReservation as Reservation)
             toast.success("Payment successful")
             setShowOrderConfirmed(true)
             useState(true)
@@ -793,6 +799,9 @@ export function ScheduleDatePicker({
                   if (newDate) {
                     setDate(newDate)
                     setTime(null)
+                    if(parkData.unit_type === "day"){
+                      setStartTime(`${newDate.toLocaleDateString('en-CA')} ${dayStart}`)
+                    }
                   }
                 }}
                 selected={date}

@@ -7,6 +7,7 @@ import {
   useState,
   useCallback,
   ReactNode,
+  Suspense
 } from "react";
 import axios from "axios";
 // import SessionExpiredAlert from "@/components/session-expired-alert";
@@ -120,18 +121,20 @@ export default function AuthProvider({ authTokenKey = "auth-token", children }: 
   return (
     <AuthContext.Provider value={value}>
       {children}
-      <LoginDialog
-        open={showLoginDialog}
-        onClose={() => setShowLoginDialog(false)}
-      />
-      <SignUpStepperDialog
-        open={showSignupDialog}
-        onClose={() => setShowSignupDialog(false)}
-      />
-      <PasswordResetStepperDialog
-        open={showPasswordResetDialog}
-        onClose={() => setShowPasswordResetDialog(false)}
-      />
+      <Suspense fallback={<div>Loading...</div>}>
+        <LoginDialog
+          open={showLoginDialog}
+          onClose={() => setShowLoginDialog(false)}
+        />
+        <SignUpStepperDialog
+          open={showSignupDialog}
+          onClose={() => setShowSignupDialog(false)}
+        />
+        <PasswordResetStepperDialog
+          open={showPasswordResetDialog}
+          onClose={() => setShowPasswordResetDialog(false)}
+        />
+      </Suspense>
     </AuthContext.Provider>
   );
 }

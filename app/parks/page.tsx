@@ -3,9 +3,15 @@
 import { useState, useCallback, useEffect } from "react"
 import { ParkMap } from "./map-view"
 import { ParkList } from "./list-view"
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable"
 import Navbar from "@/components/navbar"
 import request from "@/lib/requests"
 import { useAuth } from "@/components/auth-provider"
+import { useIsMobile } from "@/hooks/use-mobile"
 
 type Review = {
   rating: number
@@ -65,6 +71,7 @@ export default function Page() {
   const [currentLocationError, setCurrentLocationError] = useState({} as {errTitle?: string, errMsg?: string})
   const [distanceRadius, setDistanceradius] = useState()
   const [orderBy, setOrderBy] = useState("nearest")
+  const isMobile = useIsMobile()
   
   const useCurrentLocation = () => {
     // 1. Check if the browser even supports Geolocation
@@ -157,16 +164,42 @@ export default function Page() {
   return (
     <div className="flex flex-col gap-2 h-dvh overflow-auto">
         <Navbar/>
-        <div className="grid lg:grid-cols-2 min-h-0 flex-1 overflow-auto gap-1">
-            <ParkMap 
-              parks={parkData} 
-              currentGeolocation={currentGeolocation}
-              currentReservation={currentReservation}
-            />
-            <div className="">
-                <ParkList parks={parkData} currentReservation={currentReservation} currentLocation={currentGeolocation}/>
-            </div>
-        </div>
+        {/* <div className="grid lg:grid-cols-2 min-h-0 flex-1 overflow-auto gap-1"> */}
+          <ResizablePanelGroup
+            orientation={isMobile? "vertical": "horizontal"}
+            className="min-h-[200px]"
+          >
+            <ResizablePanel defaultSize={35}>
+              <ParkMap 
+                parks={parkData} 
+                currentGeolocation={currentGeolocation}
+                currentReservation={currentReservation}
+              />
+            </ResizablePanel>
+            <ResizableHandle className="active:bg-primary/20 before:bg-muted-foreground/20 hover:before:bg-muted-foreground/40 active:before:bg-primary transition-colors duration-200 before:pointer-events-none before:absolute before:top-1/2 before:left-1/2 before:z-10 before:h-6 before:w-1 before:-translate-x-1/2 before:-translate-y-1/2 before:rounded-full before:transition-all before:duration-300 before:ease-[cubic-bezier(0.32,0.72,0,1)] hover:before:h-10 hover:before:w-1.5 active:before:h-20 active:before:w-1.5" />
+            <ResizablePanel defaultSize={65}>
+              <div className="">
+                  <ParkList parks={parkData} currentReservation={currentReservation} currentLocation={currentGeolocation}/>
+              </div>
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        {/* </div> */}
     </div>
   )
+
+  // return (
+  //   <div className="flex flex-col gap-2 h-dvh overflow-auto">
+  //       <Navbar/>
+  //       <div className="grid lg:grid-cols-2 min-h-0 flex-1 overflow-auto gap-1">
+  //             <ParkMap 
+  //               parks={parkData} 
+  //               currentGeolocation={currentGeolocation}
+  //               currentReservation={currentReservation}
+  //             />
+  //             <div className="">
+  //                 <ParkList parks={parkData} currentReservation={currentReservation} currentLocation={currentGeolocation}/>
+  //             </div>
+  //       </div>
+  //   </div>
+  // )
 }

@@ -5,6 +5,7 @@ import Logo from "@/assets/logo/logo";
 import { Badge, type BadgeProps } from "@/components/reui/badge"
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { ReviewRatingForm } from '@/components/review-form';
 import {
   ArrowRight,
   MoveRightIcon,
@@ -38,44 +39,8 @@ import {
 import request from "@/lib/requests"
 import { formatCurrency } from '@/lib/country-util';
 import { useParams } from "next/navigation";
-
-interface Reservation {
-  id: string
-  park: {
-    park_name: string
-    address: string
-  }
-  access_code: string
-  spot?: string
-  start_time: string
-  end_time: string
-  in_time: string
-  out_time: string
-  status: "Pending" | "Parked" | "Reserved" | "Completed" | "Expired"
-  payment_status: string
-  rate: number
-  unit_type: string
-  amount: number
-  overstay_fee: number
-  discount_amount?: number
-  discount_code?: number
-  tax_amount?: number
-  amount_paid: number
-  vehicle: {
-    license_number: string,
-    vehicle_model: string,
-    vehicle_color: string,
-    vehicle_type: string
-  },
-  transaction?: {
-    created_at: string
-  }
-  created_at: string
-  created_by: {
-    full_name: string
-    email: string
-  }
-}
+import { Reservation } from '@/lib/types';
+import { useSessionStorage } from '@/hooks/use-storage';
 
 export type ProgressStep = {
   label: string;
@@ -150,12 +115,13 @@ function formatDateTime24(dateStr: string): string {
   );
 }
 
-const OrderDetails = () => {
+export default function OrderDetails(){
   const { id } = useParams<{ id: string }>();
   const [isLoading, setIsLoading] = useState(false)
   const [activeStepIndex, setActiveStepIndex] = useState(0)
   const [progressSteps, setProgressSteps] = useState(defaultProgressSteps)
   const [reservationData, setReservationData] = useState<Reservation>()
+  const [ sessionUser, setSessionUser ] = useSessionStorage("session-user", {})
 
   const loadData = useCallback(() => {
     setIsLoading(true)
@@ -217,6 +183,9 @@ const OrderDetails = () => {
           <div className="flex items-center justify-between">
             <Logo />
             <div className="flex items-center gap-2">
+              {reservationData?.status === "Completed" && (
+                <ReviewRatingForm reservation={reservationData}/>
+              )}
               <Button type="button" variant="outline" size="sm">
                 <Download />
                 <span className="hidden sm:inline">Download</span>
@@ -255,7 +224,7 @@ const OrderDetails = () => {
                 </p>
                 <p className="text-sm text-muted-foreground">
                   A receipt was sent to{" "}
-                  <span className="font-medium text-foreground">{reservationData?.created_by.email}</span>
+                  <span className="font-medium text-foreground">{sessionUser.email}</span>
                 </p>
               </div>
               <div className="flex flex-col items-start gap-1 sm:items-end">
@@ -602,4 +571,3 @@ const OrderDetails = () => {
   );
 };
 
-export default OrderDetails;

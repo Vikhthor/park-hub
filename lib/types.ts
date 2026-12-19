@@ -66,14 +66,34 @@ interface Reservation {
   id: string
   park: Park
   access_code: string
+  spot?: string
   start_time: string
   end_time: string
+  in_time: string
+  out_time: string
   status: "Pending" | "Parked" | "Reserved" | "Completed" | "Expired"
+  payment_status: string
+  rate: number
+  unit_type: string
+  amount: number
+  overstay_fee: number
+  discount_amount?: number
+  discount_code?: number
+  tax_amount?: number
+  amount_paid: number
   vehicle: {
     license_number: string,
     vehicle_model: string,
     vehicle_color: string,
     vehicle_type: string
+  },
+  transaction?: {
+    created_at: string
+  }
+  created_at: string
+  created_by: {
+    full_name: string
+    email: string
   }
 }
 

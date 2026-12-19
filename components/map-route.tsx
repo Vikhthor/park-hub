@@ -966,7 +966,7 @@ export function ParksMap({
   }, [mapCenter])
 
   return (
-    <div className="h-full w-full">
+    <div className="h-dvh w-full">
       {/* <Map center={[-73.98, 40.74]} zoom={11}>
         {places.map((place) => (
           <MapMarker key={place.id} longitude={place.lng} latitude={place.lat}>
@@ -1163,7 +1163,7 @@ export function ReservationRouteMap({
   }
 
   return (
-    <div className="relative h-[500px] w-full">
+    <div className="h-dvh w-full">
       <Map center={mapCenter} zoom={15} loading={isLoading} attributionControl={false}>
         {routes.map((route, index) => (
           <MapRoute

@@ -140,7 +140,9 @@ export function ParkList({
 
     return (
         <div className="flex flex-col gap-3 m-6">
+          <div className="bg-background/95 sticky top-0 z-40 shrink-0">
             <ParkFilter/>
+          </div>
             <ScrollArea 
                 className="h-dvh"
             >
