@@ -56,6 +56,7 @@ import { motion } from "motion/react";
 import { ThemeProvider, useTheme } from "next-themes"
 import { useAuth } from "@/components/auth-provider";
 import { useSessionStorage } from "@/hooks/use-storage"
+import { usePathname } from 'next/navigation'
 // const [ sessionUser, setSessionUser ] = useSessionStorage("session-user", {})
 
 export type NavigationSection = {
@@ -86,6 +87,15 @@ const Navbar = () => {
   const handleScroll = useCallback(() => {
     setSticky(window.scrollY >= 50);
   }, []);
+
+  const pathname = usePathname();
+
+  const checkIsOpen = (item: NavigationSection)=>{
+    if(item.href == pathname){
+      return true
+    }
+    return false
+  }
 
   const handleResize = useCallback(() => {
     if (window.innerWidth >= 768) setIsOpen(false);
@@ -123,7 +133,11 @@ const Navbar = () => {
                     <NavigationMenuItem key={navItem.title}>
                       <NavigationMenuLink
                         href={navItem.href}
-                        className="px-2 lg:px-4 py-2 text-sm font-medium rounded-full text-muted-foreground hover:text-foreground hover:bg-background outline outline-transparent hover:outline-border hover:shadow-xs transition tracking-normal"
+                        className={cn(
+                          // "px-2 lg:px-4 py-2 text-sm font-medium rounded-full text-muted-foreground hover:text-foreground hover:bg-background outline outline-transparent hover:outline-border hover:shadow-xs transition tracking-normal",
+                          "px-2 lg:px-4 py-2 text-sm font-medium rounded-full text-muted-foreground outline outline-transparent transition tracking-normal",
+                          checkIsOpen(navItem) && "text-foreground bg-background outline-border shadow-xs"
+                        )}
                       >
                         {navItem.title}
                       </NavigationMenuLink>
@@ -195,7 +209,10 @@ const Navbar = () => {
                   {navigationData.map((item) => {
                     const Icon = item.icon
                     return (
-                      <DropdownMenuItem key={item.title}>
+                      <DropdownMenuItem 
+                        key={item.title}
+                        className={cn(checkIsOpen(item)? "bg-accent text-accent-foreground": "focus:bg-muted-background focus:text-muted-foreground")}
+                      >
                         <Icon className="size-6"/>
                         <a href={item.href} className="w-full cursor-pointer text-sm font-medium">{item.title}</a>
                       </DropdownMenuItem>
